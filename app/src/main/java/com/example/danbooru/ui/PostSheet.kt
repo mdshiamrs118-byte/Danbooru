@@ -31,6 +31,7 @@ import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.OpenInBrowser
 import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.ThumbUp
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -55,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.danbooru.Actions
+import com.example.danbooru.Interests
 import com.example.danbooru.Library
 import com.example.danbooru.Post
 import com.example.danbooru.dateText
@@ -121,6 +123,11 @@ fun PostSheet(
             Spacer(Modifier.height(10.dp))
 
             SheetRow(Icons.Outlined.PlayCircle, "Slideshow") { onSlideshow(); onDismiss() }
+            SheetRow(Icons.Outlined.ThumbUp, "See more like this") {
+                val t = Interests.seeMore(post)
+                Library.toast(if (t.isEmpty()) "Nothing to learn from this post" else "More of: " + t.joinToString(", ") { it.replace('_', ' ') })
+                onDismiss()
+            }
             SheetRow(Icons.Outlined.Share, "Share") { Actions.share(ctx, post); onDismiss() }
             SheetRow(Icons.Outlined.Download, "Download image") { Actions.download(ctx, post); onDismiss() }
             if (Library.posts.any { it.id == post.id }) {

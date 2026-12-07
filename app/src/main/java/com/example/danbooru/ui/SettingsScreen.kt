@@ -14,6 +14,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Switch
@@ -28,16 +29,29 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.danbooru.AppSettings
 import com.example.danbooru.HistoryStore
+import com.example.danbooru.Interests
 import com.example.danbooru.Library
 
 @Composable
-fun SettingsScreen(history: HistoryStore, onBack: () -> Unit) {
+fun SettingsScreen(history: HistoryStore, onBack: () -> Unit, onRecommendations: () -> Unit) {
     Column(Modifier.fillMaxSize().background(Color.White).statusBarsPadding()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
             Text("Settings", fontSize = 22.sp, fontWeight = FontWeight.Bold)
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 40.dp)) {
+            Header("Recommendations")
+            Row(
+                Modifier.fillMaxWidth().clickable(onClick = onRecommendations).padding(horizontal = 24.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Recommendation tags (${Interests.items.size})", fontSize = 17.sp)
+                    Text("See, add, remove and set intensity for the tags behind For You", fontSize = 13.sp, color = Color.Gray)
+                }
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
+            }
+
             Header("Browsing")
             Text("Grid columns", Modifier.padding(horizontal = 24.dp, vertical = 6.dp), fontSize = 17.sp)
             Row(Modifier.padding(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

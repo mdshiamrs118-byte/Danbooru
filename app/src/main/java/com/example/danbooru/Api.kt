@@ -134,4 +134,31 @@ object DanbooruApi {
         else b.url("$BASE/favorites/$postId.json").delete().build()
         client.newCall(req).execute().use { if (!it.isSuccessful) error("HTTP ${it.code}") }
     }
+
+    /** Most used tag names of one category (3 = copyright, 4 = character). */
+    suspend fun popularTags(category: Int, limit: Int = 40): List<String> = withContext(Dispatchers.IO) {
+        val url = BASE.toHttpUrl().newBuilder()
+            .addPathSegments("tags.json")
+            .addQueryParameter("search[category]", category.toString())
+            .addQueryParameter("search[order]", "count")
+            .addQueryParameter("limit", limit.toString())
+            .build()
+        client.newCall(Request.Builder().url(url).build()).execute().use { r ->
+            if (!r.isSuccessful) error("HTTP ${r.code}")
+            json.decodeFromString<List<TagRow>>(r.body!!.string()).map { it.name }.filter { it.isNotBlank() }
+        }
+    }
+
+    /** Category of an exact tag name (0 general, 1 artist, 3 copyright, 4 character, 5 meta), or null if unknown. */
+    suspend fun tagCategory(name: String): Int? = withContext(Dispatchers.IO) {
+        val url = BASE.toHttpUrl().newBuilder()
+            .addPathSegments("tags.json")
+            .addQueryParameter("search[name]", name)
+            .addQueryParameter("limit", "1")
+            .build()
+        client.newCall(Request.Builder().url(url).build()).execute().use { r ->
+            if (!r.isSuccessful) return@use null
+            json.decodeFromString<List<TagRow>>(r.body!!.string()).firstOrNull()?.category
+        }
+    }
 }

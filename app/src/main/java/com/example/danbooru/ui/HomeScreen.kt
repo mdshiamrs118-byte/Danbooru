@@ -1,5 +1,10 @@
 package com.example.danbooru.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -7,6 +12,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -21,7 +27,6 @@ import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material3.CircularProgressIndicator
@@ -35,11 +40,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -50,21 +61,22 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.example.danbooru.AppSettings
 import com.example.danbooru.FeedViewModel
+import com.example.danbooru.Interests
 import com.example.danbooru.Library
 import com.example.danbooru.Post
 import com.example.danbooru.gridUrl
 import com.example.danbooru.ratio
 import com.example.danbooru.title
 
-private val chips = listOf(
-    "All" to "", "1girl" to "1girl", "Scenery" to "scenery", "Cat" to "cat",
-    "Genshin" to "genshin_impact", "Minecraft" to "minecraft", "Original" to "original",
-)
+/** kind: 0 = All, 1 = For You, 2 = a tag */
+private data class Chip(val label: String, val kind: Int, val tag: String)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HomeScreen(vm: FeedViewModel, onOpen: (Post) -> Unit, onMore: (Post) -> Unit) {
+fun HomeScreen(vm: FeedViewModel, scrollTop: Int, onOpen: (Post) -> Unit, onMore: (Post) -> Unit) {
     val state = rememberLazyStaggeredGridState()
+    var headerVisible by remember { mutableStateOf(true) }
+
     val nearEnd by remember {
         derivedStateOf {
             val info = state.layoutInfo
@@ -72,12 +84,61 @@ fun HomeScreen(vm: FeedViewModel, onOpen: (Post) -> Unit, onMore: (Post) -> Unit
             info.totalItemsCount > 0 && last >= info.totalItemsCount - 8
         }
     }
+    val atTop by remember {
+        derivedStateOf { state.firstVisibleItemIndex == 0 && state.firstVisibleItemScrollOffset == 0 }
+    }
     LaunchedEffect(nearEnd, vm.posts.size) { if (nearEnd && AppSettings.endless) vm.loadMore() }
-    LaunchedEffect(vm.tags) { state.scrollToItem(0) }
+    LaunchedEffect(vm.tags, vm.forYou) { state.scrollToItem(0); headerVisible = true }
+    LaunchedEffect(scrollTop) { if (scrollTop > 0) { headerVisible = true; state.animateScrollToItem(0) } }
+    LaunchedEffect(atTop) { if (atTop) headerVisible = true }
 
-    Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        Header()
-        ChipRow(selected = vm.tags, onSelect = vm::search)
+    // finger moves up (feed goes forward) -> hide the top bar; finger moves down -> show it again
+    val connection = remember {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (available.y < -6f) headerVisible = false
+                else if (available.y > 6f) headerVisible = true
+                return Offset.Zero
+            }
+        }
+    }
+
+    val chips = buildList {
+        add(Chip("All", 0, ""))
+        add(Chip("For You", 1, ""))
+        Interests.chipTags().forEach { add(Chip(it.replace('_', ' '), 2, it)) }
+        if (AppSettings.exploreChips) Interests.explore.forEach { t ->
+            if (none { c -> c.tag == t }) add(Chip(t.replace('_', ' '), 2, t))
+        }
+    }
+
+    Column(Modifier.fillMaxSize().statusBarsPadding().nestedScroll(connection)) {
+        AnimatedVisibility(
+            visible = headerVisible,
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut(),
+        ) {
+            Column {
+                Header()
+                ChipRow(
+                    chips = chips,
+                    isSelected = { c ->
+                        when (c.kind) {
+                            0 -> !vm.forYou && vm.tags.isEmpty()
+                            1 -> vm.forYou
+                            else -> !vm.forYou && vm.tags == c.tag
+                        }
+                    },
+                    onSelect = { c ->
+                        when (c.kind) {
+                            0 -> vm.search("", learn = false)
+                            1 -> vm.showForYou()
+                            else -> vm.search(c.tag, learn = false)
+                        }
+                    },
+                )
+            }
+        }
         PullToRefreshBox(
             isRefreshing = vm.refreshing,
             onRefresh = vm::refresh,
@@ -91,6 +152,14 @@ fun HomeScreen(vm: FeedViewModel, onOpen: (Post) -> Unit, onMore: (Post) -> Unit
                 verticalItemSpacing = 6.dp,
                 modifier = Modifier.fillMaxSize(),
             ) {
+                if (vm.forYou && Interests.items.none { it.enabled }) {
+                    item(span = StaggeredGridItemSpan.FullLine) {
+                        Text(
+                            "Nothing learned yet, so this shows popular images. Favorite or download images, search, or add tags in Settings > Recommendations to shape it.",
+                            Modifier.padding(12.dp), color = Color.Gray, fontSize = 14.sp,
+                        )
+                    }
+                }
                 items(vm.posts, key = { it.id }) { PinCard(it, onOpen, onMore) }
                 if (!AppSettings.endless && !vm.endReached && !vm.loading && vm.posts.isNotEmpty()) {
                     item(span = StaggeredGridItemSpan.FullLine) {
@@ -130,15 +199,15 @@ private fun Header() {
 }
 
 @Composable
-private fun ChipRow(selected: String, onSelect: (String) -> Unit) {
+private fun ChipRow(chips: List<Chip>, isSelected: (Chip) -> Boolean, onSelect: (Chip) -> Unit) {
     LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(chips) { (label, tag) ->
-            val on = tag == selected
+        items(chips, key = { "${it.kind}:${it.tag}" }) { chip ->
+            val on = isSelected(chip)
             Column(
-                Modifier.clip(RoundedCornerShape(8.dp)).clickable { onSelect(tag) }.padding(horizontal = 8.dp, vertical = 6.dp),
+                Modifier.clip(RoundedCornerShape(8.dp)).clickable { onSelect(chip) }.padding(horizontal = 8.dp, vertical = 6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text(label, fontSize = 17.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal)
+                Text(chip.label, fontSize = 17.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal)
                 Box(Modifier.padding(top = 4.dp).size(width = 24.dp, height = 2.dp).background(if (on) Color.Black else Color.Transparent))
             }
         }

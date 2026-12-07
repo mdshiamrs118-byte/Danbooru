@@ -62,6 +62,7 @@ object Library {
                 if (AppSettings.galleryCopy) withContext(Dispatchers.IO) { runCatching { exportToGallery(img, "post-${p.id}.$ext", ext) } }
                 files[p.id] = img
                 posts.add(0, p)
+                Interests.learn(p, 4.0)
                 toast("Saved")
             } catch (e: CancellationException) {
                 throw e

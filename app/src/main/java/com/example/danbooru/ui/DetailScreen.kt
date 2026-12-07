@@ -72,6 +72,7 @@ import androidx.compose.material3.LocalContentColor
 import com.example.danbooru.Actions
 import com.example.danbooru.AppSettings
 import com.example.danbooru.DanbooruApi
+import com.example.danbooru.Interests
 import com.example.danbooru.Library
 import com.example.danbooru.Session
 import kotlinx.coroutines.CancellationException
@@ -170,6 +171,7 @@ fun DetailScreen(
                                     fav = target
                                     try {
                                         DanbooruApi.setFavorite(post.id, target)
+                                        if (target) Interests.learn(post, 5.0)
                                     } catch (e: CancellationException) {
                                         throw e
                                     } catch (e: Exception) {

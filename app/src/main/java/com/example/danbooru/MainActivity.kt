@@ -31,6 +31,7 @@ import com.example.danbooru.ui.HomeScreen
 import com.example.danbooru.ui.LoginScreen
 import com.example.danbooru.ui.PinTheme
 import com.example.danbooru.ui.PostSheet
+import com.example.danbooru.ui.RecommendationsScreen
 import com.example.danbooru.ui.SavedScreen
 import com.example.danbooru.ui.SearchScreen
 import com.example.danbooru.ui.SettingsScreen
@@ -40,6 +41,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         AppSettings.init(this)
+        Interests.init(this)
         Session.init(this)
         Library.init(this)
         val light = SystemBarStyle.light(AColor.TRANSPARENT, AColor.TRANSPARENT)
@@ -61,6 +63,7 @@ fun App() {
     val ctx = LocalContext.current
     val history = remember { HistoryStore(ctx.applicationContext) }
     var tab by remember { mutableIntStateOf(0) }                 // 0 Home, 1 Search, 2 Account
+    var homeTop by remember { mutableIntStateOf(0) }             // +1 each time Home is tapped while on Home
     var page by remember { mutableStateOf<String?>(null) }       // "saved" | "login" | "settings" overlay
     val stack = remember { mutableStateListOf<Open>() }          // last = on screen
     val feeds = remember { mutableMapOf<Long, RelatedFeed>() }
@@ -68,6 +71,7 @@ fun App() {
     var slide by remember { mutableStateOf<Slide?>(null) }       // running slideshow
 
     LaunchedEffect(stack.isEmpty()) { if (stack.isEmpty()) feeds.clear() }
+    LaunchedEffect(Unit) { Interests.loadExplore() }
 
     // changing which ratings are shown reloads the home feed
     var lastRatings by remember { mutableStateOf(AppSettings.ratings) }
@@ -77,7 +81,7 @@ fun App() {
 
     Box(Modifier.fillMaxSize().background(Color.White)) {
         when (tab) {
-            0 -> HomeScreen(vm, onOpen = { stack.add(Open(it, vm.posts, vm::loadMore)) }, onMore = { sheet = it })
+            0 -> HomeScreen(vm, scrollTop = homeTop, onOpen = { stack.add(Open(it, vm.posts, vm::loadMore)) }, onMore = { sheet = it })
             1 -> SearchScreen(history, onSearch = { vm.search(it); tab = 0 })
             else -> AccountScreen(
                 onLogin = { page = "login" },
@@ -88,7 +92,7 @@ fun App() {
                 onSettings = { page = "settings" },
             )
         }
-        BottomNav(tab, onSelect = { tab = it }, modifier = Modifier.align(Alignment.BottomCenter))
+        BottomNav(tab, onSelect = { i -> if (i == 0 && tab == 0) homeTop++ else tab = i }, modifier = Modifier.align(Alignment.BottomCenter))
 
         when (page) {
             "saved" -> {
@@ -101,7 +105,11 @@ fun App() {
             }
             "settings" -> {
                 BackHandler { page = null }
-                SettingsScreen(history, onBack = { page = null })
+                SettingsScreen(history, onBack = { page = null }, onRecommendations = { page = "reco" })
+            }
+            "reco" -> {
+                BackHandler { page = "settings" }
+                RecommendationsScreen(onBack = { page = "settings" })
             }
             "login" -> LoginScreen(onDone = { page = null }, onClose = { page = null })
         }

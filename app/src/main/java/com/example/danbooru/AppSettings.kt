@@ -23,6 +23,10 @@ object AppSettings {
         private set
     var galleryCopy by mutableStateOf(true)      // also copy downloads to the phone gallery
         private set
+    var learn by mutableStateOf(true)            // learn recommendation tags from favorites, downloads, searches
+        private set
+    var exploreChips by mutableStateOf(true)     // show a few random "explore" tags in the top bar
+        private set
 
     fun init(ctx: Context) {
         if (::prefs.isInitialized) return
@@ -33,6 +37,8 @@ object AppSettings {
         slideSeconds = prefs.getInt("slide_seconds", 5)
         slideLoop = prefs.getBoolean("slide_loop", true)
         galleryCopy = prefs.getBoolean("gallery_copy", true)
+        learn = prefs.getBoolean("learn", true)
+        exploreChips = prefs.getBoolean("explore_chips", true)
     }
 
     fun allows(rating: String) = rating in ratings
@@ -41,6 +47,8 @@ object AppSettings {
     fun changeEndless(v: Boolean) { endless = v; prefs.edit().putBoolean("endless", v).apply() }
     fun changeSlideSeconds(v: Int) { slideSeconds = v; prefs.edit().putInt("slide_seconds", v).apply() }
     fun changeSlideLoop(v: Boolean) { slideLoop = v; prefs.edit().putBoolean("slide_loop", v).apply() }
+    fun changeLearn(v: Boolean) { learn = v; prefs.edit().putBoolean("learn", v).apply() }
+    fun changeExploreChips(v: Boolean) { exploreChips = v; prefs.edit().putBoolean("explore_chips", v).apply() }
     fun changeGalleryCopy(v: Boolean) { galleryCopy = v; prefs.edit().putBoolean("gallery_copy", v).apply() }
 
     /** Turns one rating on/off. At least one rating always stays on. */
