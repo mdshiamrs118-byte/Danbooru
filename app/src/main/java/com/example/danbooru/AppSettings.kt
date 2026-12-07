@@ -37,11 +37,11 @@ object AppSettings {
 
     fun allows(rating: String) = rating in ratings
 
-    fun setColumns(v: Int) { columns = v; prefs.edit().putInt("columns", v).apply() }
-    fun setEndless(v: Boolean) { endless = v; prefs.edit().putBoolean("endless", v).apply() }
-    fun setSlideSeconds(v: Int) { slideSeconds = v; prefs.edit().putInt("slide_seconds", v).apply() }
-    fun setSlideLoop(v: Boolean) { slideLoop = v; prefs.edit().putBoolean("slide_loop", v).apply() }
-    fun setGalleryCopy(v: Boolean) { galleryCopy = v; prefs.edit().putBoolean("gallery_copy", v).apply() }
+    fun changeColumns(v: Int) { columns = v; prefs.edit().putInt("columns", v).apply() }
+    fun changeEndless(v: Boolean) { endless = v; prefs.edit().putBoolean("endless", v).apply() }
+    fun changeSlideSeconds(v: Int) { slideSeconds = v; prefs.edit().putInt("slide_seconds", v).apply() }
+    fun changeSlideLoop(v: Boolean) { slideLoop = v; prefs.edit().putBoolean("slide_loop", v).apply() }
+    fun changeGalleryCopy(v: Boolean) { galleryCopy = v; prefs.edit().putBoolean("gallery_copy", v).apply() }
 
     /** Turns one rating on/off. At least one rating always stays on. */
     fun toggleRating(r: String) {

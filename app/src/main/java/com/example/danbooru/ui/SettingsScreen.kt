@@ -41,10 +41,10 @@ fun SettingsScreen(history: HistoryStore, onBack: () -> Unit) {
             Header("Browsing")
             Text("Grid columns", Modifier.padding(horizontal = 24.dp, vertical = 6.dp), fontSize = 17.sp)
             Row(Modifier.padding(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                (1..4).forEach { n -> Choice("$n", AppSettings.columns == n) { AppSettings.setColumns(n) } }
+                (1..4).forEach { n -> Choice("$n", AppSettings.columns == n) { AppSettings.changeColumns(n) } }
             }
             SwitchRow("Endless scrolling", "Off shows a Load more button at the end of the home feed", AppSettings.endless) {
-                AppSettings.setEndless(it)
+                AppSettings.changeEndless(it)
             }
 
             Header("Show ratings")
@@ -55,13 +55,13 @@ fun SettingsScreen(history: HistoryStore, onBack: () -> Unit) {
             Header("Slideshow")
             Text("Time per image", Modifier.padding(horizontal = 24.dp, vertical = 6.dp), fontSize = 17.sp)
             Row(Modifier.padding(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(3, 5, 8, 10, 15).forEach { s -> Choice("${s}s", AppSettings.slideSeconds == s) { AppSettings.setSlideSeconds(s) } }
+                listOf(3, 5, 8, 10, 15).forEach { s -> Choice("${s}s", AppSettings.slideSeconds == s) { AppSettings.changeSlideSeconds(s) } }
             }
-            SwitchRow("Loop", "Start again from the first image at the end", AppSettings.slideLoop) { AppSettings.setSlideLoop(it) }
+            SwitchRow("Loop", "Start again from the first image at the end", AppSettings.slideLoop) { AppSettings.changeSlideLoop(it) }
 
             Header("Downloads")
             SwitchRow("Copy to gallery", "Also put downloaded images in Pictures/Danbooru", AppSettings.galleryCopy) {
-                AppSettings.setGalleryCopy(it)
+                AppSettings.changeGalleryCopy(it)
             }
 
             Header("Data")
