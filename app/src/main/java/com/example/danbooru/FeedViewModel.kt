@@ -28,7 +28,7 @@ class FeedViewModel : ViewModel() {
 
     init { refresh() }
 
-    fun setTags(t: String) {
+    fun search(t: String) {
         val clean = t.trim()
         if (clean == tags) return
         tags = clean

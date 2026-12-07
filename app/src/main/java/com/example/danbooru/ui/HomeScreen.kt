@@ -75,7 +75,7 @@ fun HomeScreen(vm: FeedViewModel, onOpen: (Post) -> Unit) {
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Header()
-        ChipRow(selected = vm.tags, onSelect = vm::setTags)
+        ChipRow(selected = vm.tags, onSelect = vm::search)
         PullToRefreshBox(
             isRefreshing = vm.refreshing,
             onRefresh = vm::refresh,

@@ -45,14 +45,14 @@ fun App() {
     Box(Modifier.fillMaxSize().background(Color.White)) {
         when (tab) {
             0 -> HomeScreen(vm, onOpen = { open = it })
-            1 -> SearchScreen(onSearch = { vm.setTags(it); tab = 0 })
+            1 -> SearchScreen(onSearch = { vm.search(it); tab = 0 })
             else -> Box(Modifier.fillMaxSize(), Alignment.Center) { Text("Saved - coming soon") }
         }
         BottomNav(tab, onSelect = { tab = it }, modifier = Modifier.align(Alignment.BottomCenter))
 
         open?.let { post ->
             BackHandler { open = null }
-            DetailScreen(post, onBack = { open = null }, onTag = { vm.setTags(it); open = null; tab = 0 })
+            DetailScreen(post, onBack = { open = null }, onTag = { vm.search(it); open = null; tab = 0 })
         }
     }
 }
