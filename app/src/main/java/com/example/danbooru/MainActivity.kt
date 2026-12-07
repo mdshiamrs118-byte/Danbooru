@@ -10,9 +10,11 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -24,8 +26,8 @@ import com.example.danbooru.ui.BottomNav
 import com.example.danbooru.ui.DetailScreen
 import com.example.danbooru.ui.HomeScreen
 import com.example.danbooru.ui.PinTheme
+import com.example.danbooru.ui.PostSheet
 import com.example.danbooru.ui.SearchScreen
-import androidx.compose.material3.Text
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -40,19 +42,35 @@ class MainActivity : ComponentActivity() {
 fun App() {
     val vm: FeedViewModel = viewModel()
     var tab by remember { mutableIntStateOf(0) }
-    var open by remember { mutableStateOf<Post?>(null) }
+    val stack = remember { mutableStateListOf<Post>() }   // opened posts, last = on screen
+    var sheet by remember { mutableStateOf<Post?>(null) }  // post whose 3-dot menu is open
 
     Box(Modifier.fillMaxSize().background(Color.White)) {
         when (tab) {
-            0 -> HomeScreen(vm, onOpen = { open = it })
+            0 -> HomeScreen(vm, onOpen = { stack.add(it) }, onMore = { sheet = it })
             1 -> SearchScreen(onSearch = { vm.search(it); tab = 0 })
             else -> Box(Modifier.fillMaxSize(), Alignment.Center) { Text("Saved - coming soon") }
         }
         BottomNav(tab, onSelect = { tab = it }, modifier = Modifier.align(Alignment.BottomCenter))
 
-        open?.let { post ->
-            BackHandler { open = null }
-            DetailScreen(post, onBack = { open = null }, onTag = { vm.search(it); open = null; tab = 0 })
+        stack.lastOrNull()?.let { post ->
+            BackHandler { stack.removeAt(stack.lastIndex) }
+            DetailScreen(
+                post = post,
+                onBack = { stack.removeAt(stack.lastIndex) },
+                onTag = { vm.search(it); stack.clear(); tab = 0 },
+                onOpenPost = { stack.add(it) },
+                onMore = { sheet = it },
+            )
+        }
+
+        sheet?.let { p ->
+            PostSheet(
+                post = p,
+                canHide = stack.isEmpty(),
+                onHide = { vm.hide(p) },
+                onDismiss = { sheet = null },
+            )
         }
     }
 }

@@ -53,3 +53,9 @@ val Post.title: String
         .ifBlank { copyright.substringBefore(' ') }
         .replace('_', ' ')
         .ifBlank { "Post $id" }
+
+/** Tag used for the "More to explore" section: artist, else character, else copyright, else first general tag. */
+val Post.relatedTag: String
+    get() = listOf(artist, character, copyright, general)
+        .map { it.substringBefore(' ') }
+        .firstOrNull { it.isNotBlank() } ?: ""

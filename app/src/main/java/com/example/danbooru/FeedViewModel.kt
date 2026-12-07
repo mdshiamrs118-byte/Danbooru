@@ -36,6 +36,8 @@ class FeedViewModel : ViewModel() {
         refresh()
     }
 
+    fun hide(post: Post) { posts.remove(post) }
+
     fun refresh() {
         page = 1
         endReached = false

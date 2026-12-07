@@ -61,7 +61,7 @@ private val chips = listOf(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HomeScreen(vm: FeedViewModel, onOpen: (Post) -> Unit) {
+fun HomeScreen(vm: FeedViewModel, onOpen: (Post) -> Unit, onMore: (Post) -> Unit) {
     val state = rememberLazyStaggeredGridState()
     val nearEnd by remember {
         derivedStateOf {
@@ -89,7 +89,7 @@ fun HomeScreen(vm: FeedViewModel, onOpen: (Post) -> Unit) {
                 verticalItemSpacing = 6.dp,
                 modifier = Modifier.fillMaxSize(),
             ) {
-                items(vm.posts, key = { it.id }) { PinCard(it, onOpen) }
+                items(vm.posts, key = { it.id }) { PinCard(it, onOpen, onMore) }
                 vm.error?.let { msg ->
                     item(span = StaggeredGridItemSpan.FullLine) {
                         Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -137,7 +137,7 @@ private fun ChipRow(selected: String, onSelect: (String) -> Unit) {
 }
 
 @Composable
-private fun PinCard(post: Post, onOpen: (Post) -> Unit) {
+fun PinCard(post: Post, onOpen: (Post) -> Unit, onMore: (Post) -> Unit) {
     val ctx = LocalContext.current
     Column(Modifier.clickable { onOpen(post) }) {
         AsyncImage(
@@ -148,7 +148,7 @@ private fun PinCard(post: Post, onOpen: (Post) -> Unit) {
         )
         Row(Modifier.fillMaxWidth().padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(post.title, Modifier.weight(1f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            IconButton(onClick = { onOpen(post) }, modifier = Modifier.size(32.dp)) {
+            IconButton(onClick = { onMore(post) }, modifier = Modifier.size(32.dp)) {
                 Icon(Icons.Filled.MoreHoriz, contentDescription = "More", modifier = Modifier.size(20.dp))
             }
         }
