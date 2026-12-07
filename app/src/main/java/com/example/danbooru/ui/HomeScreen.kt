@@ -61,6 +61,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import androidx.compose.foundation.Image
+import androidx.compose.ui.res.painterResource
+import com.example.danbooru.R
+import androidx.compose.foundation.layout.height
 import com.example.danbooru.AppSettings
 import com.example.danbooru.FeedViewModel
 import com.example.danbooru.Interests
@@ -205,9 +209,7 @@ fun HomeScreen(
 @Composable
 private fun Header() {
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(30.dp).clip(CircleShape).background(PinRed), Alignment.Center) {
-            Text("D", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-        }
+        Image(painterResource(R.drawable.ic_logo), contentDescription = "Danbooru", modifier = Modifier.height(28.dp))
         Text("Danbooru", Modifier.padding(start = 8.dp), fontSize = 24.sp, fontWeight = FontWeight.Bold)
     }
 }
