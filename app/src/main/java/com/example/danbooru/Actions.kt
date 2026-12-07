@@ -23,6 +23,12 @@ object Actions {
         Library.toast("Link copied")
     }
 
+    fun copyTag(ctx: Context, tag: String) {
+        val cm = ctx.getSystemService(ClipboardManager::class.java)
+        cm.setPrimaryClip(ClipData.newPlainText("tag", tag))
+        Library.toast("Tag copied")
+    }
+
     fun openInBrowser(ctx: Context, p: Post) {
         ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(postUrl(p))))
     }

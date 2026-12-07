@@ -106,4 +106,6 @@ data class TagRow(
     val name: String = "",
     val category: Int = 0,
     @SerialName("post_count") val postCount: Long = 0,
+    @SerialName("is_deprecated") val deprecated: Boolean = false,
+    @SerialName("created_at") val createdAt: String = "",
 )

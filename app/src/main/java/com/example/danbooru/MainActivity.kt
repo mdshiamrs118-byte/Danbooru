@@ -49,6 +49,7 @@ import com.example.danbooru.ui.SavedScreen
 import com.example.danbooru.ui.SearchScreen
 import com.example.danbooru.ui.SettingsScreen
 import com.example.danbooru.ui.SlideshowScreen
+import com.example.danbooru.ui.TagsScreen
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -72,12 +73,13 @@ data class Slide(val list: List<Post>, val start: Int, val more: () -> Unit)
 @Composable
 fun App() {
     val vm: FeedViewModel = viewModel()
+    val tagsVm: TagsViewModel = viewModel()
     val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
     val history = remember { HistoryStore(ctx.applicationContext) }
     var tab by remember { mutableIntStateOf(0) }                 // 0 Home, 1 Search, 2 Account
     var homeTop by remember { mutableIntStateOf(0) }             // +1 each time Home is tapped while on Home
-    var page by remember { mutableStateOf<String?>(null) }       // "saved" | "login" | "settings" overlay
+    var page by remember { mutableStateOf<String?>(null) }       // "saved" | "login" | "settings" | "tags" overlay
     val stack = remember { mutableStateListOf<Open>() }          // last = on screen
     val feeds = remember { mutableMapOf<Long, RelatedFeed>() }
     var sheet by remember { mutableStateOf<Post?>(null) }        // post whose 3-dot menu is open
@@ -128,6 +130,7 @@ fun App() {
             0 -> HomeScreen(
                 vm, homeState, barsVisible, { barsVisible = it },
                 onOpen = { stack.add(Open(it, vm.posts, vm::loadMore)) }, onMore = { sheet = it },
+                onSeeAllTags = { page = "tags" },
             )
             1 -> SearchScreen(history, onSearch = { vm.search(it); tab = 0 })
             else -> AccountScreen(
@@ -165,6 +168,14 @@ fun App() {
             "reco" -> {
                 BackHandler { page = "settings" }
                 RecommendationsScreen(onBack = { page = "settings" })
+            }
+            "tags" -> {
+                BackHandler { page = null }
+                TagsScreen(
+                    tagsVm,
+                    onBack = { page = null },
+                    onSearch = { vm.search(it); stack.clear(); page = null; tab = 0 },
+                )
             }
             "login" -> LoginScreen(onDone = { page = null }, onClose = { page = null })
         }

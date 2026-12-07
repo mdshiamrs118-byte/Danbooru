@@ -149,6 +149,30 @@ object DanbooruApi {
         }
     }
 
+    /** One page of the tag list. Null filters are left out (= "any"). [order] is newest | count | name. */
+    suspend fun tags(
+        name: String, category: Int?, order: String,
+        deprecated: Boolean?, hasWiki: Boolean?, hasArtist: Boolean?, hideEmpty: Boolean,
+        page: Int, limit: Int = 60,
+    ): List<TagRow> = withContext(Dispatchers.IO) {
+        val b = BASE.toHttpUrl().newBuilder()
+            .addPathSegments("tags.json")
+            .addQueryParameter("search[order]", order)
+            .addQueryParameter("page", page.toString())
+            .addQueryParameter("limit", limit.toString())
+        val n = name.trim().lowercase().replace(Regex("\\s+"), "_")
+        if (n.isNotEmpty()) b.addQueryParameter("search[name_matches]", if ('*' in n) n else "$n*")
+        category?.let { b.addQueryParameter("search[category]", it.toString()) }
+        deprecated?.let { b.addQueryParameter("search[is_deprecated]", it.toString()) }
+        hasWiki?.let { b.addQueryParameter("search[has_wiki_page]", it.toString()) }
+        hasArtist?.let { b.addQueryParameter("search[has_artist]", it.toString()) }
+        if (hideEmpty) b.addQueryParameter("search[hide_empty]", "true")
+        client.newCall(Request.Builder().url(b.build()).build()).execute().use { r ->
+            if (!r.isSuccessful) error("HTTP ${r.code}")
+            json.decodeFromString<List<TagRow>>(r.body!!.string()).filter { it.name.isNotBlank() }
+        }
+    }
+
     /** Category of an exact tag name (0 general, 1 artist, 3 copyright, 4 character, 5 meta), or null if unknown. */
     suspend fun tagCategory(name: String): Int? = withContext(Dispatchers.IO) {
         val url = BASE.toHttpUrl().newBuilder()

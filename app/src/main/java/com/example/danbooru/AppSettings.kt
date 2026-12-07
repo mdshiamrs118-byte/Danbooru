@@ -28,6 +28,11 @@ object AppSettings {
     var exploreChips by mutableStateOf(true)     // show a few random "explore" tags in the top bar
         private set
 
+    var tagColumns by mutableIntStateOf(1)       // Tags page columns (1-4)
+        private set
+    var tagEndless by mutableStateOf(true)       // endless scrolling on the Tags page
+        private set
+
     fun init(ctx: Context) {
         if (::prefs.isInitialized) return
         prefs = ctx.applicationContext.getSharedPreferences("danbooru", Context.MODE_PRIVATE)
@@ -39,11 +44,15 @@ object AppSettings {
         galleryCopy = prefs.getBoolean("gallery_copy", true)
         learn = prefs.getBoolean("learn", true)
         exploreChips = prefs.getBoolean("explore_chips", true)
+        tagColumns = prefs.getInt("tag_columns", 1).coerceIn(1, 4)
+        tagEndless = prefs.getBoolean("tag_endless", true)
     }
 
     fun allows(rating: String) = rating in ratings
 
     fun changeColumns(v: Int) { columns = v; prefs.edit().putInt("columns", v).apply() }
+    fun changeTagColumns(v: Int) { tagColumns = v; prefs.edit().putInt("tag_columns", v).apply() }
+    fun changeTagEndless(v: Boolean) { tagEndless = v; prefs.edit().putBoolean("tag_endless", v).apply() }
     fun changeEndless(v: Boolean) { endless = v; prefs.edit().putBoolean("endless", v).apply() }
     fun changeSlideSeconds(v: Int) { slideSeconds = v; prefs.edit().putInt("slide_seconds", v).apply() }
     fun changeSlideLoop(v: Boolean) { slideLoop = v; prefs.edit().putBoolean("slide_loop", v).apply() }

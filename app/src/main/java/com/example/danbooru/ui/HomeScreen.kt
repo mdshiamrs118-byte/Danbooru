@@ -32,6 +32,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -86,6 +87,7 @@ fun HomeScreen(
     onBarsVisible: (Boolean) -> Unit,
     onOpen: (Post) -> Unit,
     onMore: (Post) -> Unit,
+    onSeeAllTags: () -> Unit,
 ) {
     val nearEnd by remember {
         derivedStateOf {
@@ -146,6 +148,7 @@ fun HomeScreen(
                                 else -> vm.search(c.tag, learn = false)
                             }
                         },
+                        onSeeAll = onSeeAllTags,
                     )
                 }
             }
@@ -215,7 +218,7 @@ private fun Header() {
 }
 
 @Composable
-private fun ChipRow(chips: List<Chip>, isSelected: (Chip) -> Boolean, onSelect: (Chip) -> Unit) {
+private fun ChipRow(chips: List<Chip>, isSelected: (Chip) -> Boolean, onSelect: (Chip) -> Unit, onSeeAll: () -> Unit) {
     LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         items(chips, key = { "${it.kind}:${it.tag}" }) { chip ->
             val on = isSelected(chip)
@@ -225,6 +228,19 @@ private fun ChipRow(chips: List<Chip>, isSelected: (Chip) -> Boolean, onSelect: 
             ) {
                 Text(chip.label, fontSize = 17.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal)
                 Box(Modifier.padding(top = 4.dp).size(width = 24.dp, height = 2.dp).background(if (on) Color.Black else Color.Transparent))
+            }
+        }
+        // last item: opens the full Tags page
+        item(key = "see_all") {
+            Column(
+                Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onSeeAll).padding(horizontal = 8.dp, vertical = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("See All", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = PinRed)
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(20.dp), tint = PinRed)
+                }
+                Box(Modifier.padding(top = 4.dp).size(width = 24.dp, height = 2.dp))
             }
         }
     }
