@@ -1,0 +1,55 @@
+package com.example.danbooru
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class Variant(
+    val type: String = "",
+    val url: String = "",
+)
+
+@Serializable
+data class MediaAsset(val variants: List<Variant>? = null)
+
+@Serializable
+data class Post(
+    val id: Long,
+    val rating: String = "g",
+    @SerialName("image_width") val width: Int = 1,
+    @SerialName("image_height") val height: Int = 1,
+    @SerialName("file_ext") val ext: String = "",
+    @SerialName("file_url") val fileUrl: String? = null,
+    @SerialName("large_file_url") val largeUrl: String? = null,
+    @SerialName("preview_file_url") val previewUrl: String? = null,
+    @SerialName("tag_string_artist") val artist: String = "",
+    @SerialName("tag_string_character") val character: String = "",
+    @SerialName("tag_string_copyright") val copyright: String = "",
+    @SerialName("tag_string_general") val general: String = "",
+    val score: Int = 0,
+    @SerialName("media_asset") val media: MediaAsset? = null,
+)
+
+private val imageExts = setOf("jpg", "jpeg", "png", "gif", "webp", "avif")
+
+/** Best thumbnail for the grid: 720px variant, then 360px, then the large file. */
+val Post.gridUrl: String?
+    get() {
+        val v = media?.variants.orEmpty()
+        return v.firstOrNull { it.type == "720x720" }?.url
+            ?: v.firstOrNull { it.type == "360x360" }?.url
+            ?: largeUrl ?: previewUrl
+    }
+
+val Post.detailUrl: String? get() = largeUrl ?: fileUrl ?: gridUrl
+
+val Post.usable: Boolean get() = ext in imageExts && gridUrl != null
+
+val Post.ratio: Float get() = (width.toFloat() / height.coerceAtLeast(1)).coerceIn(0.4f, 2.5f)
+
+val Post.title: String
+    get() = artist.substringBefore(' ')
+        .ifBlank { character.substringBefore(' ') }
+        .ifBlank { copyright.substringBefore(' ') }
+        .replace('_', ' ')
+        .ifBlank { "Post $id" }
