@@ -29,6 +29,17 @@ data class Post(
     @SerialName("tag_string_meta") val meta: String = "",
     val score: Int = 0,
     @SerialName("media_asset") val media: MediaAsset? = null,
+    @SerialName("created_at") val createdAt: String = "",
+    @SerialName("file_size") val fileSize: Long = 0,
+    val source: String = "",
+    @SerialName("fav_count") val favCount: Int = 0,
+    @SerialName("up_score") val up: Int = 0,
+    @SerialName("down_score") val down: Int = 0,
+    @SerialName("uploader_id") val uploaderId: Long = 0,
+    @SerialName("is_deleted") val deleted: Boolean = false,
+    @SerialName("is_banned") val banned: Boolean = false,
+    @SerialName("is_pending") val pending: Boolean = false,
+    @SerialName("is_flagged") val flagged: Boolean = false,
 )
 
 private val imageExts = setOf("jpg", "jpeg", "png", "gif", "webp", "avif")
@@ -62,3 +73,22 @@ val Post.relatedTag: String
         .firstOrNull { it.isNotBlank() } ?: ""
 
 fun String.tagList(): List<String> = split(' ').filter { it.isNotBlank() }
+
+val Post.ratingName: String
+    get() = when (rating) { "g" -> "General"; "s" -> "Sensitive"; "q" -> "Questionable"; "e" -> "Explicit"; else -> rating }
+
+val Post.statusName: String
+    get() = when { deleted -> "Deleted"; banned -> "Banned"; pending -> "Pending"; flagged -> "Flagged"; else -> "Active" }
+
+fun Post.sizeText(): String {
+    val size = if (fileSize >= 1048576) String.format(java.util.Locale.US, "%.2f MB", fileSize / 1048576.0)
+    else String.format(java.util.Locale.US, "%.1f KB", fileSize / 1024.0)
+    return "$size .$ext (${width}x$height)"
+}
+
+fun Post.dateText(): String = runCatching {
+    val ms = java.time.OffsetDateTime.parse(createdAt).toInstant().toEpochMilli()
+    android.text.format.DateUtils.getRelativeTimeSpanString(
+        ms, System.currentTimeMillis(), android.text.format.DateUtils.MINUTE_IN_MILLIS
+    ).toString()
+}.getOrDefault(createdAt)

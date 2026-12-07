@@ -70,7 +70,6 @@ fun App() {
                 post = post,
                 feed = feed,
                 onBack = { stack.removeAt(stack.lastIndex) },
-                onTag = { vm.search(it); stack.clear(); tab = 0 },
                 onOpenPost = { stack.add(Open(it, feed.posts, feed::loadMore)) },
                 onMore = { sheet = it },
                 onSwipe = { dir ->
@@ -90,6 +89,7 @@ fun App() {
                 post = p,
                 canHide = stack.isEmpty(),
                 onHide = { vm.hide(p) },
+                onTag = { vm.search(it); stack.clear(); tab = 0 },
                 onDismiss = { sheet = null },
             )
         }

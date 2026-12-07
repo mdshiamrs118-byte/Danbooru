@@ -77,8 +77,6 @@ import com.example.danbooru.title
 import kotlin.math.abs
 import kotlinx.coroutines.launch
 
-private data class TagGroup(val title: String, val tags: List<String>, val color: Color, val open: Boolean)
-
 /** [onSwipe] gets +1 (next) or -1 (previous); returns true if it switched to another post. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -86,7 +84,6 @@ fun DetailScreen(
     post: Post,
     feed: RelatedFeed,
     onBack: () -> Unit,
-    onTag: (String) -> Unit,
     onOpenPost: (Post) -> Unit,
     onMore: (Post) -> Unit,
     onSwipe: (Int) -> Boolean,
@@ -107,16 +104,6 @@ fun DetailScreen(
             }
         }
         LaunchedEffect(nearEnd, feed.posts.size) { if (nearEnd) feed.loadMore() }
-
-        val groups = remember(post.id) {
-            listOf(
-                TagGroup("Artist", post.artist.tagList(), Color(0xFFC00004), true),
-                TagGroup("Copyright", post.copyright.tagList(), Color(0xFFA800AA), true),
-                TagGroup("Character", post.character.tagList(), Color(0xFF00AB2C), true),
-                TagGroup("General", post.general.tagList(), Color(0xFF0075F8), true),
-                TagGroup("Meta", post.meta.tagList(), Color(0xFFD97B00), false),
-            ).filter { it.tags.isNotEmpty() }
-        }
 
         Box(Modifier.fillMaxSize().background(Color.White)) {
             LazyVerticalStaggeredGrid(
@@ -171,8 +158,6 @@ fun DetailScreen(
                         val sub = listOf(post.character, post.copyright).filter { it.isNotBlank() }
                             .joinToString(" · ") { it.split(' ').take(3).joinToString(", ").replace('_', ' ') }
                         if (sub.isNotBlank()) Text(sub, Modifier.padding(horizontal = 12.dp, vertical = 4.dp), color = Color.Gray)
-                        Spacer(Modifier.size(4.dp))
-                        groups.forEach { TagSection(it, onTag) }
                         Text("More to explore", Modifier.padding(start = 12.dp, top = 16.dp, bottom = 8.dp), fontSize = 20.sp, fontWeight = FontWeight.Bold)
                     }
                 }
@@ -195,38 +180,6 @@ fun DetailScreen(
             if (zoom) {
                 BackHandler { zoom = false }
                 ZoomViewer(post, onClose = { zoom = false })
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun TagSection(g: TagGroup, onTag: (String) -> Unit) {
-    var open by remember { mutableStateOf(g.open) }
-    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
-        Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { open = !open }.padding(vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("${g.title} (${g.tags.size})", Modifier.weight(1f), color = g.color, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-            Icon(if (open) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, if (open) "Collapse" else "Expand")
-        }
-        if (open) {
-            FlowRow(
-                Modifier.padding(bottom = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                g.tags.forEach { tag ->
-                    Text(
-                        tag.replace('_', ' '),
-                        color = g.color,
-                        fontSize = 14.sp,
-                        modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(PinGray)
-                            .clickable { onTag(tag) }.padding(horizontal = 12.dp, vertical = 6.dp),
-                    )
-                }
             }
         }
     }

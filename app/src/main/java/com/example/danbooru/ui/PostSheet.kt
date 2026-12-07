@@ -1,8 +1,12 @@
 package com.example.danbooru.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -12,11 +16,16 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.LocalOffer
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.OpenInBrowser
 import androidx.compose.material.icons.outlined.Share
@@ -28,6 +37,10 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -41,21 +54,50 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.danbooru.Actions
 import com.example.danbooru.Post
+import com.example.danbooru.dateText
 import com.example.danbooru.gridUrl
 import com.example.danbooru.ratio
+import com.example.danbooru.ratingName
+import com.example.danbooru.sizeText
+import com.example.danbooru.statusName
+import com.example.danbooru.tagList
 import com.example.danbooru.title
+
+private data class TagGroup(val title: String, val tags: List<String>, val color: Color, val open: Boolean)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PostSheet(post: Post, canHide: Boolean, onHide: () -> Unit, onDismiss: () -> Unit) {
+fun PostSheet(
+    post: Post,
+    canHide: Boolean,
+    onHide: () -> Unit,
+    onTag: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
     val ctx = LocalContext.current
+    var tagsOpen by remember { mutableStateOf(false) }   // main Tags folder: collapsed by default
+    var infoOpen by remember { mutableStateOf(false) }
+    val groups = remember(post.id) {
+        listOf(
+            TagGroup("Artist", post.artist.tagList(), Color(0xFFC00004), true),
+            TagGroup("Copyright", post.copyright.tagList(), Color(0xFFA800AA), true),
+            TagGroup("Character", post.character.tagList(), Color(0xFF00AB2C), true),
+            TagGroup("General", post.general.tagList(), Color(0xFF0075F8), true),
+            TagGroup("Meta", post.meta.tagList(), Color(0xFFD97B00), false),
+        ).filter { it.tags.isNotEmpty() }
+    }
+    val total = groups.sumOf { it.tags.size }
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = Color.White,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
     ) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 16.dp)) {
+        Column(
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+                .navigationBarsPadding().padding(bottom = 16.dp)
+        ) {
             Box(Modifier.fillMaxWidth()) {
                 AsyncImage(
                     model = post.gridUrl,
@@ -86,10 +128,35 @@ fun PostSheet(post: Post, canHide: Boolean, onHide: () -> Unit, onDismiss: () ->
                     Text("See less", Modifier.padding(start = 8.dp), fontSize = 18.sp, fontWeight = FontWeight.Medium)
                 }
             } else Spacer(Modifier.height(10.dp))
+
             SheetRow(Icons.Outlined.Share, "Share") { Actions.share(ctx, post); onDismiss() }
             SheetRow(Icons.Outlined.Download, "Download image") { Actions.download(ctx, post); onDismiss() }
             SheetRow(Icons.Outlined.Link, "Copy link") { Actions.copyLink(ctx, post); onDismiss() }
             SheetRow(Icons.Outlined.OpenInBrowser, "Open in browser") { Actions.openInBrowser(ctx, post); onDismiss() }
+
+            FolderRow(Icons.Outlined.LocalOffer, "Tags ($total)", tagsOpen) { tagsOpen = !tagsOpen }
+            if (tagsOpen) {
+                Column(Modifier.padding(start = 12.dp, end = 12.dp)) {
+                    groups.forEach { g -> TagSection(g) { tag -> onTag(tag); onDismiss() } }
+                }
+            }
+
+            FolderRow(Icons.Outlined.Info, "Info", infoOpen) { infoOpen = !infoOpen }
+            if (infoOpen) {
+                Column(Modifier.padding(horizontal = 24.dp, vertical = 4.dp)) {
+                    InfoLine("ID", "${post.id}")
+                    if (post.uploaderId != 0L) InfoLine("Uploader ID", "${post.uploaderId}")
+                    InfoLine("Date", post.dateText())
+                    InfoLine("Size", post.sizeText())
+                    if (post.source.isNotBlank()) {
+                        InfoLine("Source", post.source, link = post.source.startsWith("http")) { Actions.openUrl(ctx, post.source) }
+                    }
+                    InfoLine("Rating", post.ratingName)
+                    InfoLine("Score", "${post.score} (+${post.up} / -${post.down})")
+                    InfoLine("Favorites", "${post.favCount}")
+                    InfoLine("Status", post.statusName)
+                }
+            }
         }
     }
 }
@@ -102,5 +169,62 @@ private fun SheetRow(icon: ImageVector, label: String, onClick: () -> Unit) {
     ) {
         Icon(icon, null, Modifier.size(24.dp))
         Text(label, Modifier.padding(start = 20.dp), fontSize = 18.sp)
+    }
+}
+
+@Composable
+private fun FolderRow(icon: ImageVector, label: String, open: Boolean, onToggle: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(horizontal = 24.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, null, Modifier.size(24.dp))
+        Text(label, Modifier.padding(start = 20.dp).weight(1f), fontSize = 18.sp)
+        Icon(if (open) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, if (open) "Collapse" else "Expand")
+    }
+}
+
+@Composable
+private fun InfoLine(label: String, value: String, link: Boolean = false, onClick: (() -> Unit)? = null) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        Text("$label: ", fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        Text(
+            value,
+            fontSize = 15.sp,
+            color = if (link) Color(0xFF0075F8) else Color.Unspecified,
+            modifier = if (onClick != null) Modifier.weight(1f).clickable(onClick = onClick) else Modifier.weight(1f),
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TagSection(g: TagGroup, onTag: (String) -> Unit) {
+    var open by remember { mutableStateOf(g.open) }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { open = !open }.padding(vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("${g.title} (${g.tags.size})", Modifier.weight(1f), color = g.color, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Icon(if (open) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, if (open) "Collapse" else "Expand")
+        }
+        if (open) {
+            FlowRow(
+                Modifier.padding(bottom = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                g.tags.forEach { tag ->
+                    Text(
+                        tag.replace('_', ' '),
+                        color = g.color,
+                        fontSize = 14.sp,
+                        modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(PinGray)
+                            .clickable { onTag(tag) }.padding(horizontal = 12.dp, vertical = 6.dp),
+                    )
+                }
+            }
+        }
     }
 }

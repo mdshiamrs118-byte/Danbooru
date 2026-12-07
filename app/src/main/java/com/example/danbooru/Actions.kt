@@ -32,6 +32,10 @@ object Actions {
         ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(postUrl(p))))
     }
 
+    fun openUrl(ctx: Context, url: String) {
+        if (url.startsWith("http")) ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+    }
+
     fun download(ctx: Context, p: Post) {
         val url = p.fileUrl ?: p.largeUrl
         if (url == null) { toast(ctx, "No file link for this post"); return }
