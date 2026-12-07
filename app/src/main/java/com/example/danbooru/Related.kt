@@ -48,7 +48,7 @@ class RelatedFeed(post: Post, private val scope: CoroutineScope) {
                     if (si >= sources.size) { done = true; break }
                     val r = DanbooruApi.posts(sources[si], page, LIMIT)
                     if (r.size < LIMIT) { si++; page = 1 } else page++
-                    val fresh = r.filter { it.usable && seen.add(it.id) }
+                    val fresh = r.filter { it.usable && AppSettings.allows(it.rating) && seen.add(it.id) }
                     posts += fresh
                     added += fresh.size
                 }

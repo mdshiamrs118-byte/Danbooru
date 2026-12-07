@@ -29,6 +29,7 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.LocalOffer
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.OpenInBrowser
+import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -72,6 +73,7 @@ private data class TagGroup(val title: String, val tags: List<String>, val color
 fun PostSheet(
     post: Post,
     onTag: (String) -> Unit,
+    onSlideshow: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val ctx = LocalContext.current
@@ -118,6 +120,7 @@ fun PostSheet(
             )
             Spacer(Modifier.height(10.dp))
 
+            SheetRow(Icons.Outlined.PlayCircle, "Slideshow") { onSlideshow(); onDismiss() }
             SheetRow(Icons.Outlined.Share, "Share") { Actions.share(ctx, post); onDismiss() }
             SheetRow(Icons.Outlined.Download, "Download image") { Actions.download(ctx, post); onDismiss() }
             if (Library.posts.any { it.id == post.id }) {

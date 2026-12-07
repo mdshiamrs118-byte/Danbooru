@@ -59,7 +59,7 @@ object Library {
             try {
                 DanbooruApi.download(url, img)
                 File(dir, "${p.id}.json").writeText(json.encodeToString(p))
-                withContext(Dispatchers.IO) { runCatching { exportToGallery(img, "post-${p.id}.$ext", ext) } }
+                if (AppSettings.galleryCopy) withContext(Dispatchers.IO) { runCatching { exportToGallery(img, "post-${p.id}.$ext", ext) } }
                 files[p.id] = img
                 posts.add(0, p)
                 toast("Saved")

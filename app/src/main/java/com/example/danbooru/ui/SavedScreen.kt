@@ -26,6 +26,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.danbooru.AppSettings
 import com.example.danbooru.Library
 import com.example.danbooru.Post
 
@@ -47,7 +48,7 @@ fun SavedScreen(onBack: () -> Unit, onOpen: (Post) -> Unit, onMore: (Post) -> Un
             }
         } else {
             LazyVerticalStaggeredGrid(
-                columns = StaggeredGridCells.Fixed(2),
+                columns = StaggeredGridCells.Fixed(AppSettings.columns),
                 contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 6.dp, bottom = 40.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalItemSpacing = 6.dp,

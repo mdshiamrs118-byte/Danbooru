@@ -12,8 +12,18 @@ android {
         applicationId = "com.example.danbooru"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
+        // grows with every GitHub build so each APK installs over the previous one
+        versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
         versionName = "0.1"
+    }
+    signingConfigs {
+        // Same key on every build, so new APKs update the installed app instead of clashing with it.
+        getByName("debug") {
+            storeFile = file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
     }
     buildFeatures { compose = true }
     compileOptions {

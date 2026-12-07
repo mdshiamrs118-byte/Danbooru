@@ -1,0 +1,108 @@
+package com.example.danbooru.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.danbooru.AppSettings
+import com.example.danbooru.HistoryStore
+import com.example.danbooru.Library
+
+@Composable
+fun SettingsScreen(history: HistoryStore, onBack: () -> Unit) {
+    Column(Modifier.fillMaxSize().background(Color.White).statusBarsPadding()) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+            Text("Settings", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        }
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 40.dp)) {
+            Header("Browsing")
+            Text("Grid columns", Modifier.padding(horizontal = 24.dp, vertical = 6.dp), fontSize = 17.sp)
+            Row(Modifier.padding(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                (1..4).forEach { n -> Choice("$n", AppSettings.columns == n) { AppSettings.setColumns(n) } }
+            }
+            SwitchRow("Endless scrolling", "Off shows a Load more button at the end of the home feed", AppSettings.endless) {
+                AppSettings.setEndless(it)
+            }
+
+            Header("Show ratings")
+            listOf("g" to "General", "s" to "Sensitive", "q" to "Questionable", "e" to "Explicit").forEach { (r, label) ->
+                SwitchRow(label, null, AppSettings.allows(r)) { AppSettings.toggleRating(r) }
+            }
+
+            Header("Slideshow")
+            Text("Time per image", Modifier.padding(horizontal = 24.dp, vertical = 6.dp), fontSize = 17.sp)
+            Row(Modifier.padding(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(3, 5, 8, 10, 15).forEach { s -> Choice("${s}s", AppSettings.slideSeconds == s) { AppSettings.setSlideSeconds(s) } }
+            }
+            SwitchRow("Loop", "Start again from the first image at the end", AppSettings.slideLoop) { AppSettings.setSlideLoop(it) }
+
+            Header("Downloads")
+            SwitchRow("Copy to gallery", "Also put downloaded images in Pictures/Danbooru", AppSettings.galleryCopy) {
+                AppSettings.setGalleryCopy(it)
+            }
+
+            Header("Data")
+            Row(
+                Modifier.fillMaxWidth().clickable {
+                    history.clear()
+                    Library.toast("Search history cleared")
+                }.padding(horizontal = 24.dp, vertical = 14.dp),
+            ) {
+                Text("Clear search history (${history.items.size})", fontSize = 17.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Header(text: String) {
+    Text(text, Modifier.padding(start = 24.dp, top = 24.dp, bottom = 8.dp), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.Gray)
+}
+
+@Composable
+private fun Choice(label: String, selected: Boolean, onClick: () -> Unit) {
+    Text(
+        label,
+        color = if (selected) Color.White else Color.Black,
+        fontWeight = FontWeight.Medium,
+        modifier = Modifier.clip(RoundedCornerShape(20.dp)).background(if (selected) PinRed else PinGray)
+            .clickable(onClick = onClick).padding(horizontal = 18.dp, vertical = 8.dp),
+    )
+}
+
+@Composable
+private fun SwitchRow(title: String, desc: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable { onChange(!checked) }.padding(horizontal = 24.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, fontSize = 17.sp)
+            if (desc != null) Text(desc, fontSize = 13.sp, color = Color.Gray)
+        }
+        Switch(checked = checked, onCheckedChange = onChange)
+    }
+}

@@ -1,0 +1,53 @@
+package com.example.danbooru
+
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+
+/** All app settings, saved on the phone. */
+object AppSettings {
+    private lateinit var prefs: SharedPreferences
+
+    var columns by mutableIntStateOf(2)          // grid columns (1-4)
+        private set
+    var endless by mutableStateOf(true)          // endless scrolling on the home feed
+        private set
+    var ratings by mutableStateOf("gsqe")        // ratings to show: g s q e
+        private set
+    var slideSeconds by mutableIntStateOf(5)     // seconds per slideshow image
+        private set
+    var slideLoop by mutableStateOf(true)        // restart the slideshow at the end
+        private set
+    var galleryCopy by mutableStateOf(true)      // also copy downloads to the phone gallery
+        private set
+
+    fun init(ctx: Context) {
+        if (::prefs.isInitialized) return
+        prefs = ctx.applicationContext.getSharedPreferences("danbooru", Context.MODE_PRIVATE)
+        columns = prefs.getInt("columns", 2).coerceIn(1, 4)
+        endless = prefs.getBoolean("endless", true)
+        ratings = prefs.getString("ratings", "gsqe").orEmpty().ifEmpty { "gsqe" }
+        slideSeconds = prefs.getInt("slide_seconds", 5)
+        slideLoop = prefs.getBoolean("slide_loop", true)
+        galleryCopy = prefs.getBoolean("gallery_copy", true)
+    }
+
+    fun allows(rating: String) = rating in ratings
+
+    fun setColumns(v: Int) { columns = v; prefs.edit().putInt("columns", v).apply() }
+    fun setEndless(v: Boolean) { endless = v; prefs.edit().putBoolean("endless", v).apply() }
+    fun setSlideSeconds(v: Int) { slideSeconds = v; prefs.edit().putInt("slide_seconds", v).apply() }
+    fun setSlideLoop(v: Boolean) { slideLoop = v; prefs.edit().putBoolean("slide_loop", v).apply() }
+    fun setGalleryCopy(v: Boolean) { galleryCopy = v; prefs.edit().putBoolean("gallery_copy", v).apply() }
+
+    /** Turns one rating on/off. At least one rating always stays on. */
+    fun toggleRating(r: String) {
+        val n = if (r in ratings) ratings.replace(r, "") else ratings + r
+        if (n.isEmpty()) return
+        ratings = n
+        prefs.edit().putString("ratings", n).apply()
+    }
+}

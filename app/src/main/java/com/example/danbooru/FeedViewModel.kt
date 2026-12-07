@@ -20,9 +20,10 @@ class FeedViewModel : ViewModel() {
         private set
     var error by mutableStateOf<String?>(null)
         private set
+    var endReached by mutableStateOf(false)
+        private set
 
     private var page = 1
-    private var endReached = false
     private var job: Job? = null
     private var seq = 0
 
@@ -57,15 +58,24 @@ class FeedViewModel : ViewModel() {
         error = null
         job = viewModelScope.launch {
             try {
-                val result = DanbooruApi.posts(tags, page)
-                if (mine != seq) return@launch
-                if (replace) posts.clear()
-                if (result.isEmpty()) {
-                    endReached = true
-                } else {
-                    page++
-                    val have = posts.map { it.id }.toSet()
-                    posts += result.filter { it.usable && it.id !in have }
+                var cleared = !replace
+                var added = 0
+                var tries = 0
+                // pages that the rating filter empties out are skipped
+                while (added == 0 && tries < 5 && !endReached) {
+                    tries++
+                    val result = DanbooruApi.posts(tags, page)
+                    if (mine != seq) return@launch
+                    if (!cleared) { posts.clear(); cleared = true }
+                    if (result.isEmpty()) {
+                        endReached = true
+                    } else {
+                        page++
+                        val have = posts.map { it.id }.toSet()
+                        val fresh = result.filter { it.usable && AppSettings.allows(it.rating) && it.id !in have }
+                        posts += fresh
+                        added += fresh.size
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e

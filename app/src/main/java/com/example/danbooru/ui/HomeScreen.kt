@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import com.example.danbooru.AppSettings
 import com.example.danbooru.FeedViewModel
 import com.example.danbooru.Library
 import com.example.danbooru.Post
@@ -71,7 +72,7 @@ fun HomeScreen(vm: FeedViewModel, onOpen: (Post) -> Unit, onMore: (Post) -> Unit
             info.totalItemsCount > 0 && last >= info.totalItemsCount - 8
         }
     }
-    LaunchedEffect(nearEnd, vm.posts.size) { if (nearEnd) vm.loadMore() }
+    LaunchedEffect(nearEnd, vm.posts.size) { if (nearEnd && AppSettings.endless) vm.loadMore() }
     LaunchedEffect(vm.tags) { state.scrollToItem(0) }
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
@@ -83,7 +84,7 @@ fun HomeScreen(vm: FeedViewModel, onOpen: (Post) -> Unit, onMore: (Post) -> Unit
             modifier = Modifier.weight(1f),
         ) {
             LazyVerticalStaggeredGrid(
-                columns = StaggeredGridCells.Fixed(2),
+                columns = StaggeredGridCells.Fixed(AppSettings.columns),
                 state = state,
                 contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 6.dp, bottom = 110.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -91,6 +92,13 @@ fun HomeScreen(vm: FeedViewModel, onOpen: (Post) -> Unit, onMore: (Post) -> Unit
                 modifier = Modifier.fillMaxSize(),
             ) {
                 items(vm.posts, key = { it.id }) { PinCard(it, onOpen, onMore) }
+                if (!AppSettings.endless && !vm.endReached && !vm.loading && vm.posts.isNotEmpty()) {
+                    item(span = StaggeredGridItemSpan.FullLine) {
+                        Box(Modifier.fillMaxWidth().padding(8.dp), Alignment.Center) {
+                            TextButton(onClick = vm::loadMore) { Text("Load more") }
+                        }
+                    }
+                }
                 vm.error?.let { msg ->
                     item(span = StaggeredGridItemSpan.FullLine) {
                         Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {

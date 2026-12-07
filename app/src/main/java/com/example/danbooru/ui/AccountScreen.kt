@@ -2,25 +2,33 @@ package com.example.danbooru.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -30,14 +38,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 import com.example.danbooru.DanbooruApi
 import com.example.danbooru.Library
+import com.example.danbooru.Post
 import com.example.danbooru.Session
+import com.example.danbooru.gridUrl
 import com.example.danbooru.str
+import com.example.danbooru.usable
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 private val infoKeys = listOf(
@@ -61,16 +75,36 @@ private val infoKeys = listOf(
 )
 
 @Composable
-fun AccountScreen(onLogin: () -> Unit, onSaved: () -> Unit, onFavorites: () -> Unit) {
+fun AccountScreen(onLogin: () -> Unit, onSaved: () -> Unit, onFavorites: () -> Unit, onSettings: () -> Unit) {
     val scope = rememberCoroutineScope()
     var refreshing by remember { mutableStateOf(false) }
+    var favPosts by remember { mutableStateOf<List<Post>>(emptyList()) }
     val p = Session.profile
 
+    // a few favorites for the preview card
+    LaunchedEffect(Session.loggedIn, Session.name) {
+        val name = Session.name
+        favPosts = if (Session.loggedIn && name != null) {
+            try {
+                DanbooruApi.posts("ordfav:${name.replace(' ', '_')}", 1, 3).filter { it.usable }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                emptyList()
+            }
+        } else emptyList()
+    }
+
     Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(bottom = 110.dp)) {
-        Text(
-            "Your account", Modifier.fillMaxWidth().padding(vertical = 16.dp),
-            textAlign = TextAlign.Center, fontSize = 18.sp, fontWeight = FontWeight.Medium,
-        )
+        Box(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+            Text(
+                "Your account", Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                textAlign = TextAlign.Center, fontSize = 18.sp, fontWeight = FontWeight.Medium,
+            )
+            IconButton(onClick = onSettings, modifier = Modifier.align(Alignment.CenterEnd).padding(end = 8.dp)) {
+                Icon(Icons.Outlined.Settings, "Settings")
+            }
+        }
 
         Column(
             Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp))
@@ -101,8 +135,18 @@ fun AccountScreen(onLogin: () -> Unit, onSaved: () -> Unit, onFavorites: () -> U
         }
 
         SectionTitle("Library")
-        MenuRow("Saved (${Library.posts.size})", onSaved)
-        MenuRow("Favorites") { if (Session.loggedIn) onFavorites() else onLogin() }
+        Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            BoardCard(
+                "Saved", "${Library.posts.size} images", Library.posts.take(3), onSaved, Modifier.weight(1f),
+            )
+            BoardCard(
+                "Favorites",
+                if (Session.loggedIn) (p?.str("favorite_count")?.let { "$it images" } ?: "Your favorites") else "Log in to see",
+                favPosts,
+                { if (Session.loggedIn) onFavorites() else onLogin() },
+                Modifier.weight(1f),
+            )
+        }
 
         if (Session.loggedIn && p != null) {
             SectionTitle("Account info")
@@ -129,6 +173,38 @@ fun AccountScreen(onLogin: () -> Unit, onSaved: () -> Unit, onFavorites: () -> U
             }
             MenuRow("Log out") { Session.logout() }
         }
+    }
+}
+
+/** Pinterest-style board card: one big preview, two small ones, then a title and count. */
+@Composable
+private fun BoardCard(title: String, subtitle: String, posts: List<Post>, onClick: () -> Unit, modifier: Modifier) {
+    Column(modifier.clickable(onClick = onClick)) {
+        Row(Modifier.fillMaxWidth().height(150.dp).clip(RoundedCornerShape(16.dp)).background(Color(0xFFF2F2F2))) {
+            Thumb(posts.getOrNull(0), Modifier.weight(2f).fillMaxHeight())
+            Spacer(Modifier.width(2.dp))
+            Column(Modifier.weight(1f).fillMaxHeight()) {
+                Thumb(posts.getOrNull(1), Modifier.weight(1f).fillMaxWidth())
+                Spacer(Modifier.height(2.dp))
+                Thumb(posts.getOrNull(2), Modifier.weight(1f).fillMaxWidth())
+            }
+        }
+        Text(title, Modifier.padding(start = 4.dp, top = 6.dp), fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        Text(subtitle, Modifier.padding(start = 4.dp), fontSize = 13.sp, color = Color.Gray)
+    }
+}
+
+@Composable
+private fun Thumb(p: Post?, modifier: Modifier) {
+    if (p != null) {
+        AsyncImage(
+            model = Library.file(p.id) ?: p.gridUrl,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = modifier,
+        )
+    } else {
+        Box(modifier.background(Color(0xFFE9E9E9)))
     }
 }
 

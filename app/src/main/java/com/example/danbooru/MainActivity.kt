@@ -19,6 +19,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -32,10 +33,13 @@ import com.example.danbooru.ui.PinTheme
 import com.example.danbooru.ui.PostSheet
 import com.example.danbooru.ui.SavedScreen
 import com.example.danbooru.ui.SearchScreen
+import com.example.danbooru.ui.SettingsScreen
+import com.example.danbooru.ui.SlideshowScreen
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        AppSettings.init(this)
         Session.init(this)
         Library.init(this)
         val light = SystemBarStyle.light(AColor.TRANSPARENT, AColor.TRANSPARENT)
@@ -47,6 +51,9 @@ class MainActivity : ComponentActivity() {
 /** An opened post, the list it was opened from (used for swiping) and how to load more of that list. */
 data class Open(val post: Post, val list: List<Post>, val more: () -> Unit)
 
+/** A running slideshow: the list it plays through, where it started and how to load more. */
+data class Slide(val list: List<Post>, val start: Int, val more: () -> Unit)
+
 @Composable
 fun App() {
     val vm: FeedViewModel = viewModel()
@@ -54,12 +61,19 @@ fun App() {
     val ctx = LocalContext.current
     val history = remember { HistoryStore(ctx.applicationContext) }
     var tab by remember { mutableIntStateOf(0) }                 // 0 Home, 1 Search, 2 Account
-    var page by remember { mutableStateOf<String?>(null) }       // "saved" | "login" overlay
+    var page by remember { mutableStateOf<String?>(null) }       // "saved" | "login" | "settings" overlay
     val stack = remember { mutableStateListOf<Open>() }          // last = on screen
     val feeds = remember { mutableMapOf<Long, RelatedFeed>() }
     var sheet by remember { mutableStateOf<Post?>(null) }        // post whose 3-dot menu is open
+    var slide by remember { mutableStateOf<Slide?>(null) }       // running slideshow
 
     LaunchedEffect(stack.isEmpty()) { if (stack.isEmpty()) feeds.clear() }
+
+    // changing which ratings are shown reloads the home feed
+    var lastRatings by remember { mutableStateOf(AppSettings.ratings) }
+    LaunchedEffect(AppSettings.ratings) {
+        if (AppSettings.ratings != lastRatings) { lastRatings = AppSettings.ratings; vm.refresh() }
+    }
 
     Box(Modifier.fillMaxSize().background(Color.White)) {
         when (tab) {
@@ -71,9 +85,10 @@ fun App() {
                 onFavorites = {
                     Session.name?.let { vm.search("ordfav:${it.replace(' ', '_')}"); tab = 0 }
                 },
+                onSettings = { page = "settings" },
             )
         }
-        BottomNav(tab, onSelect = { tab = it }, modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter))
+        BottomNav(tab, onSelect = { tab = it }, modifier = Modifier.align(Alignment.BottomCenter))
 
         when (page) {
             "saved" -> {
@@ -83,6 +98,10 @@ fun App() {
                     onOpen = { stack.add(Open(it, Library.posts, {})) },
                     onMore = { sheet = it },
                 )
+            }
+            "settings" -> {
+                BackHandler { page = null }
+                SettingsScreen(history, onBack = { page = null })
             }
             "login" -> LoginScreen(onDone = { page = null }, onClose = { page = null })
         }
@@ -113,8 +132,24 @@ fun App() {
             PostSheet(
                 post = p,
                 onTag = { vm.search(it); stack.clear(); page = null; tab = 0 },
+                onSlideshow = {
+                    // play through the list this post belongs to (feed, related, or saved)
+                    val sources = buildList<Pair<List<Post>, () -> Unit>> {
+                        stack.lastOrNull()?.let { o ->
+                            add(o.list to o.more)
+                            feeds[o.post.id]?.let { f -> add(f.posts to f::loadMore) }
+                        }
+                        add(vm.posts to vm::loadMore)
+                        add(Library.posts to {})
+                    }
+                    val src = sources.firstOrNull { s -> s.first.any { it.id == p.id } }
+                    slide = if (src != null) Slide(src.first, src.first.indexOfFirst { it.id == p.id }, src.second)
+                    else Slide(listOf(p), 0, {})
+                },
                 onDismiss = { sheet = null },
             )
         }
+
+        slide?.let { s -> SlideshowScreen(s.list, s.start, s.more, onClose = { slide = null }) }
     }
 }

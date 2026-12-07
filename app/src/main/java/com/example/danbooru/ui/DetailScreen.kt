@@ -70,6 +70,7 @@ import coil.request.ImageRequest
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material3.LocalContentColor
 import com.example.danbooru.Actions
+import com.example.danbooru.AppSettings
 import com.example.danbooru.DanbooruApi
 import com.example.danbooru.Library
 import com.example.danbooru.Session
@@ -127,7 +128,7 @@ fun DetailScreen(
 
         Box(Modifier.fillMaxSize().background(Color.White)) {
             LazyVerticalStaggeredGrid(
-                columns = StaggeredGridCells.Fixed(2),
+                columns = StaggeredGridCells.Fixed(AppSettings.columns),
                 state = gridState,
                 contentPadding = PaddingValues(start = 4.dp, end = 4.dp, bottom = 40.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
