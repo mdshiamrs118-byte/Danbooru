@@ -23,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.danbooru.ui.BottomNav
 import com.example.danbooru.ui.DetailScreen
@@ -47,6 +48,8 @@ data class Open(val post: Post, val list: List<Post>, val more: () -> Unit)
 fun App() {
     val vm: FeedViewModel = viewModel()
     val scope = rememberCoroutineScope()
+    val ctx = LocalContext.current
+    val history = remember { HistoryStore(ctx.applicationContext) }
     var tab by remember { mutableIntStateOf(0) }
     val stack = remember { mutableStateListOf<Open>() }     // last = on screen
     val feeds = remember { mutableMapOf<Long, RelatedFeed>() }
@@ -57,7 +60,7 @@ fun App() {
     Box(Modifier.fillMaxSize().background(Color.White)) {
         when (tab) {
             0 -> HomeScreen(vm, onOpen = { stack.add(Open(it, vm.posts, vm::loadMore)) }, onMore = { sheet = it })
-            1 -> SearchScreen(onSearch = { vm.search(it); tab = 0 })
+            1 -> SearchScreen(history, onSearch = { vm.search(it); tab = 0 })
             else -> Box(Modifier.fillMaxSize(), Alignment.Center) { Text("Saved - coming soon") }
         }
         BottomNav(tab, onSelect = { tab = it }, modifier = Modifier.align(Alignment.BottomCenter))
@@ -87,8 +90,6 @@ fun App() {
         sheet?.let { p ->
             PostSheet(
                 post = p,
-                canHide = stack.isEmpty(),
-                onHide = { vm.hide(p) },
                 onTag = { vm.search(it); stack.clear(); tab = 0 },
                 onDismiss = { sheet = null },
             )

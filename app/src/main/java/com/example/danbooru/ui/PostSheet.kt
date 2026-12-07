@@ -69,8 +69,6 @@ private data class TagGroup(val title: String, val tags: List<String>, val color
 @Composable
 fun PostSheet(
     post: Post,
-    canHide: Boolean,
-    onHide: () -> Unit,
     onTag: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -116,18 +114,7 @@ fun PostSheet(
                 Modifier.align(Alignment.CenterHorizontally).padding(top = 10.dp),
                 fontSize = 14.sp,
             )
-            if (canHide) {
-                Row(
-                    Modifier.align(Alignment.CenterHorizontally).padding(vertical = 14.dp)
-                        .clip(RoundedCornerShape(20.dp)).background(PinGray)
-                        .clickable { onHide(); onDismiss() }
-                        .padding(horizontal = 36.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(Icons.Outlined.VisibilityOff, null, Modifier.size(22.dp))
-                    Text("See less", Modifier.padding(start = 8.dp), fontSize = 18.sp, fontWeight = FontWeight.Medium)
-                }
-            } else Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(10.dp))
 
             SheetRow(Icons.Outlined.Share, "Share") { Actions.share(ctx, post); onDismiss() }
             SheetRow(Icons.Outlined.Download, "Download image") { Actions.download(ctx, post); onDismiss() }

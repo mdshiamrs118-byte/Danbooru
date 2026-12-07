@@ -92,3 +92,18 @@ fun Post.dateText(): String = runCatching {
         ms, System.currentTimeMillis(), android.text.format.DateUtils.MINUTE_IN_MILLIS
     ).toString()
 }.getOrDefault(createdAt)
+
+@Serializable
+data class TagSuggestion(
+    val label: String = "",
+    val value: String = "",
+    val category: Int = 0,
+    @SerialName("post_count") val postCount: Long = 0,
+)
+
+@Serializable
+data class TagRow(
+    val name: String = "",
+    val category: Int = 0,
+    @SerialName("post_count") val postCount: Long = 0,
+)
