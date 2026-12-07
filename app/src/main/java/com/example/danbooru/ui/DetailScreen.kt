@@ -67,7 +67,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material3.LocalContentColor
 import com.example.danbooru.Actions
+import com.example.danbooru.DanbooruApi
+import com.example.danbooru.Library
+import com.example.danbooru.Session
+import kotlinx.coroutines.CancellationException
 import com.example.danbooru.Post
 import com.example.danbooru.RelatedFeed
 import com.example.danbooru.detailUrl
@@ -95,6 +101,20 @@ fun DetailScreen(
         val dx = remember { Animatable(0f) }
         val thresholdPx = with(LocalDensity.current) { 90.dp.toPx() }
 
+        val saved = Library.posts.any { it.id == post.id }
+        var fav by remember { mutableStateOf(false) }
+        LaunchedEffect(post.id, Session.loggedIn) {
+            fav = if (Session.loggedIn) {
+                try {
+                    DanbooruApi.isFavorite(post.id, Session.userId)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    false
+                }
+            } else false
+        }
+
         val gridState = rememberLazyStaggeredGridState()
         val nearEnd by remember {
             derivedStateOf {
@@ -117,7 +137,7 @@ fun DetailScreen(
                 item(span = StaggeredGridItemSpan.FullLine) {
                     Column(Modifier.fillMaxWidth()) {
                         AsyncImage(
-                            model = post.detailUrl,
+                            model = Library.file(post.id) ?: post.detailUrl,
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxWidth().aspectRatio(post.ratio)
@@ -142,7 +162,26 @@ fun DetailScreen(
                                 .clickable { zoom = true },
                         )
                         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Outlined.FavoriteBorder, null, Modifier.size(26.dp))
+                            IconButton(onClick = {
+                                if (!Session.loggedIn) Library.toast("Log in to favorite posts")
+                                else scope.launch {
+                                    val target = !fav
+                                    fav = target
+                                    try {
+                                        DanbooruApi.setFavorite(post.id, target)
+                                    } catch (e: CancellationException) {
+                                        throw e
+                                    } catch (e: Exception) {
+                                        fav = !target
+                                        Library.toast("Couldn't update favorite")
+                                    }
+                                }
+                            }) {
+                                Icon(
+                                    if (fav) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, "Favorite",
+                                    Modifier.size(26.dp), tint = if (fav) PinRed else LocalContentColor.current,
+                                )
+                            }
                             Text("${post.score}", Modifier.padding(start = 6.dp), fontWeight = FontWeight.Bold)
                             Spacer(Modifier.width(8.dp))
                             IconButton(onClick = { Actions.share(ctx, post) }) { Icon(Icons.Outlined.Share, "Share") }
@@ -152,7 +191,7 @@ fun DetailScreen(
                                 onClick = { Actions.download(ctx, post) },
                                 colors = ButtonDefaults.buttonColors(containerColor = PinRed),
                                 shape = RoundedCornerShape(24.dp),
-                            ) { Text("Download", fontWeight = FontWeight.Bold) }
+                            ) { Text(if (saved) "Saved" else "Download", fontWeight = FontWeight.Bold) }
                         }
                         Text(post.title, Modifier.padding(horizontal = 12.dp), fontSize = 24.sp, fontWeight = FontWeight.Bold)
                         val sub = listOf(post.character, post.copyright).filter { it.isNotBlank() }
@@ -191,7 +230,7 @@ private fun ZoomViewer(post: Post, onClose: () -> Unit) {
     var off by remember { mutableStateOf(Offset.Zero) }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         AsyncImage(
-            model = ImageRequest.Builder(LocalContext.current).data(post.fileUrl ?: post.detailUrl).size(2400).build(),
+            model = ImageRequest.Builder(LocalContext.current).data(Library.file(post.id) ?: post.fileUrl ?: post.detailUrl).size(2400).build(),
             contentDescription = null,
             contentScale = ContentScale.Fit,
             modifier = Modifier.fillMaxSize()

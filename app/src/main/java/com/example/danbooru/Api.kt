@@ -1,24 +1,39 @@
 package com.example.danbooru
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonArray
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.File
+import java.io.IOException
 
 object DanbooruApi {
     const val BASE = "https://danbooru.donmai.us"
+    private const val HOST = "danbooru.donmai.us"
 
     private val json = Json { ignoreUnknownKeys = true; coerceInputValues = true }
 
     private val client = OkHttpClient.Builder()
         .addInterceptor { chain ->
-            chain.proceed(
-                chain.request().newBuilder()
-                    .header("User-Agent", "Danbooru/0.1 (Android)")
-                    .build()
-            )
+            val req = chain.request()
+            val mine = req.url.host == HOST
+            val b = req.newBuilder().header("User-Agent", "Danbooru/0.1 (Android)")
+            // logged-in session cookie goes only to Danbooru itself
+            if (mine && req.header("Cookie") == null && Session.cookie.isNotBlank()) {
+                b.header("Cookie", Session.cookie)
+            }
+            val resp = chain.proceed(b.build())
+            if (mine) {
+                val sc = resp.headers("Set-Cookie")
+                if (sc.isNotEmpty()) Session.mergeCookies(sc)
+            }
+            resp
         }
         .build()
 
@@ -31,7 +46,10 @@ object DanbooruApi {
                 .addQueryParameter("limit", limit.toString())
                 .build()
             client.newCall(Request.Builder().url(url).build()).execute().use { r ->
-                if (!r.isSuccessful) error("HTTP ${r.code}")
+                if (!r.isSuccessful) {
+                    if (r.code == 422 && !Session.loggedIn) error("Too many tags for a guest. Log in (Account tab) to search with more tags.")
+                    error("HTTP ${r.code}")
+                }
                 json.decodeFromString<List<Post>>(r.body!!.string())
             }
         }
@@ -50,7 +68,7 @@ object DanbooruApi {
                 if (!r.isSuccessful) error("HTTP ${r.code}")
                 json.decodeFromString<List<TagSuggestion>>(r.body!!.string()).filter { it.value.isNotBlank() }
             }
-        } catch (e: java.io.IOException) {
+        } catch (e: IOException) {
             throw e
         } catch (e: Exception) {
             val url = BASE.toHttpUrl().newBuilder()
@@ -65,5 +83,55 @@ object DanbooruApi {
                     .map { TagSuggestion(it.name.replace('_', ' '), it.name, it.category, it.postCount) }
             }
         }
+    }
+
+    /** The logged-in user's profile, or null when [cookie] is not a valid session. */
+    suspend fun profile(cookie: String): JsonObject? = withContext(Dispatchers.IO) {
+        try {
+            val req = Request.Builder().url("$BASE/profile.json").header("Cookie", cookie).build()
+            client.newCall(req).execute().use { r ->
+                if (!r.isSuccessful) return@use null
+                (json.parseToJsonElement(r.body!!.string()) as? JsonObject)?.takeIf { it["id"] != null }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /** Downloads [url] into [dest]. */
+    suspend fun download(url: String, dest: File) = withContext(Dispatchers.IO) {
+        client.newCall(Request.Builder().url(url).build()).execute().use { r ->
+            if (!r.isSuccessful) error("HTTP ${r.code}")
+            r.body!!.byteStream().use { input -> dest.outputStream().use { input.copyTo(it) } }
+        }
+    }
+
+    private suspend fun csrf(): String = withContext(Dispatchers.IO) {
+        client.newCall(Request.Builder().url("$BASE/").build()).execute().use { r ->
+            val html = r.body!!.string()
+            Regex("""name="csrf-token"\s+content="([^"]+)"""").find(html)?.groupValues?.get(1)
+                ?: error("No CSRF token")
+        }
+    }
+
+    suspend fun isFavorite(postId: Long, userId: Long): Boolean = withContext(Dispatchers.IO) {
+        val url = BASE.toHttpUrl().newBuilder()
+            .addPathSegments("favorites.json")
+            .addQueryParameter("search[post_id]", postId.toString())
+            .addQueryParameter("search[user_id]", userId.toString())
+            .build()
+        client.newCall(Request.Builder().url(url).build()).execute().use { r ->
+            if (!r.isSuccessful) return@use false
+            json.parseToJsonElement(r.body!!.string()).jsonArray.isNotEmpty()
+        }
+    }
+
+    suspend fun setFavorite(postId: Long, on: Boolean) = withContext(Dispatchers.IO) {
+        val b = Request.Builder().header("X-CSRF-Token", csrf())
+        val req = if (on) b.url("$BASE/favorites.json?post_id=$postId").post("".toRequestBody()).build()
+        else b.url("$BASE/favorites/$postId.json").delete().build()
+        client.newCall(req).execute().use { if (!it.isSuccessful) error("HTTP ${it.code}") }
     }
 }

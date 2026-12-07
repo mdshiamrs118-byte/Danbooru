@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.example.danbooru.FeedViewModel
+import com.example.danbooru.Library
 import com.example.danbooru.Post
 import com.example.danbooru.gridUrl
 import com.example.danbooru.ratio
@@ -141,7 +142,7 @@ fun PinCard(post: Post, onOpen: (Post) -> Unit, onMore: (Post) -> Unit) {
     val ctx = LocalContext.current
     Column(Modifier.clickable { onOpen(post) }) {
         AsyncImage(
-            model = ImageRequest.Builder(ctx).data(post.gridUrl).crossfade(true).build(),
+            model = ImageRequest.Builder(ctx).data(Library.file(post.id) ?: post.gridUrl).crossfade(true).build(),
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxWidth().aspectRatio(post.ratio).clip(RoundedCornerShape(16.dp)).background(PinGray),

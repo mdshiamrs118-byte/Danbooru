@@ -1,0 +1,100 @@
+package com.example.danbooru
+
+import android.content.ContentValues
+import android.content.Context
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import android.widget.Toast
+import androidx.compose.runtime.mutableStateListOf
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import java.io.File
+
+/**
+ * Saved images. Each save keeps the image file and the post's data (tags, info) inside the app,
+ * so saved posts open fully offline. A copy is also put in the phone gallery (Pictures/Danbooru).
+ */
+object Library {
+    private lateinit var app: Context
+    private lateinit var dir: File
+    private val json = Json { ignoreUnknownKeys = true; coerceInputValues = true }
+    private val files = HashMap<Long, File>()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+
+    val posts = mutableStateListOf<Post>()
+
+    fun init(ctx: Context) {
+        if (::dir.isInitialized) return
+        app = ctx.applicationContext
+        dir = File(app.filesDir, "saved").apply { mkdirs() }
+        val metas = dir.listFiles { f -> f.extension == "json" }.orEmpty().sortedByDescending { it.lastModified() }
+        for (m in metas) {
+            val p = runCatching { json.decodeFromString<Post>(m.readText()) }.getOrNull() ?: continue
+            val img = dir.listFiles { f -> f.name.startsWith("${p.id}.") && f.extension != "json" }
+                ?.firstOrNull() ?: continue
+            files[p.id] = img
+            posts.add(p)
+        }
+    }
+
+    fun file(id: Long): File? = files[id]
+
+    fun toast(msg: String) = Toast.makeText(app, msg, Toast.LENGTH_SHORT).show()
+
+    fun save(p: Post) {
+        if (files.containsKey(p.id)) { toast("Already saved"); return }
+        val url = p.fileUrl ?: p.largeUrl
+        if (url == null) { toast("No file link for this post"); return }
+        toast("Downloading…")
+        scope.launch {
+            val ext = p.ext.ifBlank { "jpg" }
+            val img = File(dir, "${p.id}.$ext")
+            try {
+                DanbooruApi.download(url, img)
+                File(dir, "${p.id}.json").writeText(json.encodeToString(p))
+                withContext(Dispatchers.IO) { runCatching { exportToGallery(img, "post-${p.id}.$ext", ext) } }
+                files[p.id] = img
+                posts.add(0, p)
+                toast("Saved")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                img.delete()
+                toast("Download failed")
+            }
+        }
+    }
+
+    fun delete(p: Post) {
+        files.remove(p.id)?.delete()
+        File(dir, "${p.id}.json").delete()
+        posts.removeAll { it.id == p.id }
+    }
+
+    private fun exportToGallery(file: File, name: String, ext: String) {
+        val mime = when (ext.lowercase()) {
+            "png" -> "image/png"; "gif" -> "image/gif"; "webp" -> "image/webp"; "avif" -> "image/avif"
+            else -> "image/jpeg"
+        }
+        if (Build.VERSION.SDK_INT >= 29) {
+            val v = ContentValues().apply {
+                put(MediaStore.Images.Media.DISPLAY_NAME, name)
+                put(MediaStore.Images.Media.MIME_TYPE, mime)
+                put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Danbooru")
+            }
+            val uri = app.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v) ?: return
+            app.contentResolver.openOutputStream(uri)?.use { out -> file.inputStream().use { it.copyTo(out) } }
+        } else {
+            val d = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "Danbooru")
+            d.mkdirs()
+            file.copyTo(File(d, name), overwrite = true)
+        }
+    }
+}

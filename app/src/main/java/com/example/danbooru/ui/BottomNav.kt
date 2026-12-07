@@ -11,9 +11,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
@@ -32,7 +34,7 @@ private data class NavItem(val label: String, val on: ImageVector, val off: Imag
 private val items = listOf(
     NavItem("Home", Icons.Filled.Home, Icons.Outlined.Home),
     NavItem("Search", Icons.Filled.Search, Icons.Outlined.Search),
-    NavItem("Saved", Icons.Filled.Bookmark, Icons.Outlined.BookmarkBorder),
+    NavItem("Account", Icons.Filled.Person, Icons.Outlined.Person),
 )
 
 @Composable

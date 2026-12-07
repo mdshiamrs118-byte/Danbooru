@@ -23,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.LocalOffer
@@ -53,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.danbooru.Actions
+import com.example.danbooru.Library
 import com.example.danbooru.Post
 import com.example.danbooru.dateText
 import com.example.danbooru.gridUrl
@@ -118,6 +120,9 @@ fun PostSheet(
 
             SheetRow(Icons.Outlined.Share, "Share") { Actions.share(ctx, post); onDismiss() }
             SheetRow(Icons.Outlined.Download, "Download image") { Actions.download(ctx, post); onDismiss() }
+            if (Library.posts.any { it.id == post.id }) {
+                SheetRow(Icons.Outlined.Delete, "Remove from saved") { Library.delete(post); onDismiss() }
+            }
             SheetRow(Icons.Outlined.Link, "Copy link") { Actions.copyLink(ctx, post); onDismiss() }
             SheetRow(Icons.Outlined.OpenInBrowser, "Open in browser") { Actions.openInBrowser(ctx, post); onDismiss() }
 

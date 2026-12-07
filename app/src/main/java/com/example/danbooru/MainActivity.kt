@@ -10,7 +10,6 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -20,21 +19,25 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.danbooru.ui.AccountScreen
 import com.example.danbooru.ui.BottomNav
 import com.example.danbooru.ui.DetailScreen
 import com.example.danbooru.ui.HomeScreen
+import com.example.danbooru.ui.LoginScreen
 import com.example.danbooru.ui.PinTheme
 import com.example.danbooru.ui.PostSheet
+import com.example.danbooru.ui.SavedScreen
 import com.example.danbooru.ui.SearchScreen
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Session.init(this)
+        Library.init(this)
         val light = SystemBarStyle.light(AColor.TRANSPARENT, AColor.TRANSPARENT)
         enableEdgeToEdge(statusBarStyle = light, navigationBarStyle = light)
         setContent { PinTheme { App() } }
@@ -50,10 +53,11 @@ fun App() {
     val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
     val history = remember { HistoryStore(ctx.applicationContext) }
-    var tab by remember { mutableIntStateOf(0) }
-    val stack = remember { mutableStateListOf<Open>() }     // last = on screen
+    var tab by remember { mutableIntStateOf(0) }                 // 0 Home, 1 Search, 2 Account
+    var page by remember { mutableStateOf<String?>(null) }       // "saved" | "login" overlay
+    val stack = remember { mutableStateListOf<Open>() }          // last = on screen
     val feeds = remember { mutableMapOf<Long, RelatedFeed>() }
-    var sheet by remember { mutableStateOf<Post?>(null) }   // post whose 3-dot menu is open
+    var sheet by remember { mutableStateOf<Post?>(null) }        // post whose 3-dot menu is open
 
     LaunchedEffect(stack.isEmpty()) { if (stack.isEmpty()) feeds.clear() }
 
@@ -61,9 +65,27 @@ fun App() {
         when (tab) {
             0 -> HomeScreen(vm, onOpen = { stack.add(Open(it, vm.posts, vm::loadMore)) }, onMore = { sheet = it })
             1 -> SearchScreen(history, onSearch = { vm.search(it); tab = 0 })
-            else -> Box(Modifier.fillMaxSize(), Alignment.Center) { Text("Saved - coming soon") }
+            else -> AccountScreen(
+                onLogin = { page = "login" },
+                onSaved = { page = "saved" },
+                onFavorites = {
+                    Session.name?.let { vm.search("ordfav:${it.replace(' ', '_')}"); tab = 0 }
+                },
+            )
         }
-        BottomNav(tab, onSelect = { tab = it }, modifier = Modifier.align(Alignment.BottomCenter))
+        BottomNav(tab, onSelect = { tab = it }, modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter))
+
+        when (page) {
+            "saved" -> {
+                BackHandler { page = null }
+                SavedScreen(
+                    onBack = { page = null },
+                    onOpen = { stack.add(Open(it, Library.posts, {})) },
+                    onMore = { sheet = it },
+                )
+            }
+            "login" -> LoginScreen(onDone = { page = null }, onClose = { page = null })
+        }
 
         stack.lastOrNull()?.let { cur ->
             val post = cur.post
@@ -90,7 +112,7 @@ fun App() {
         sheet?.let { p ->
             PostSheet(
                 post = p,
-                onTag = { vm.search(it); stack.clear(); tab = 0 },
+                onTag = { vm.search(it); stack.clear(); page = null; tab = 0 },
                 onDismiss = { sheet = null },
             )
         }
