@@ -26,6 +26,7 @@ data class Post(
     @SerialName("tag_string_character") val character: String = "",
     @SerialName("tag_string_copyright") val copyright: String = "",
     @SerialName("tag_string_general") val general: String = "",
+    @SerialName("tag_string_meta") val meta: String = "",
     val score: Int = 0,
     @SerialName("media_asset") val media: MediaAsset? = null,
 )
@@ -59,3 +60,5 @@ val Post.relatedTag: String
     get() = listOf(artist, character, copyright, general)
         .map { it.substringBefore(' ') }
         .firstOrNull { it.isNotBlank() } ?: ""
+
+fun String.tagList(): List<String> = split(' ').filter { it.isNotBlank() }

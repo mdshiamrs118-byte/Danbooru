@@ -12,11 +12,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,29 +40,48 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+/** An opened post, the list it was opened from (used for swiping) and how to load more of that list. */
+data class Open(val post: Post, val list: List<Post>, val more: () -> Unit)
+
 @Composable
 fun App() {
     val vm: FeedViewModel = viewModel()
+    val scope = rememberCoroutineScope()
     var tab by remember { mutableIntStateOf(0) }
-    val stack = remember { mutableStateListOf<Post>() }   // opened posts, last = on screen
-    var sheet by remember { mutableStateOf<Post?>(null) }  // post whose 3-dot menu is open
+    val stack = remember { mutableStateListOf<Open>() }     // last = on screen
+    val feeds = remember { mutableMapOf<Long, RelatedFeed>() }
+    var sheet by remember { mutableStateOf<Post?>(null) }   // post whose 3-dot menu is open
+
+    LaunchedEffect(stack.isEmpty()) { if (stack.isEmpty()) feeds.clear() }
 
     Box(Modifier.fillMaxSize().background(Color.White)) {
         when (tab) {
-            0 -> HomeScreen(vm, onOpen = { stack.add(it) }, onMore = { sheet = it })
+            0 -> HomeScreen(vm, onOpen = { stack.add(Open(it, vm.posts, vm::loadMore)) }, onMore = { sheet = it })
             1 -> SearchScreen(onSearch = { vm.search(it); tab = 0 })
             else -> Box(Modifier.fillMaxSize(), Alignment.Center) { Text("Saved - coming soon") }
         }
         BottomNav(tab, onSelect = { tab = it }, modifier = Modifier.align(Alignment.BottomCenter))
 
-        stack.lastOrNull()?.let { post ->
+        stack.lastOrNull()?.let { cur ->
+            val post = cur.post
+            val feed = feeds.getOrPut(post.id) { RelatedFeed(post, scope) }
             BackHandler { stack.removeAt(stack.lastIndex) }
             DetailScreen(
                 post = post,
+                feed = feed,
                 onBack = { stack.removeAt(stack.lastIndex) },
                 onTag = { vm.search(it); stack.clear(); tab = 0 },
-                onOpenPost = { stack.add(it) },
+                onOpenPost = { stack.add(Open(it, feed.posts, feed::loadMore)) },
                 onMore = { sheet = it },
+                onSwipe = { dir ->
+                    val i = cur.list.indexOfFirst { it.id == post.id }
+                    if (i >= 0 && i >= cur.list.size - 6) cur.more()
+                    val j = i + dir
+                    if (i >= 0 && j in cur.list.indices) {
+                        stack[stack.lastIndex] = Open(cur.list[j], cur.list, cur.more)
+                        true
+                    } else false
+                },
             )
         }
 
