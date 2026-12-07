@@ -1,6 +1,7 @@
 package com.example.danbooru
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -28,6 +29,9 @@ class FeedViewModel : ViewModel() {
         private set
     var endReached by mutableStateOf(false)
         private set
+    /** Goes up whenever the feed switches to another search or For You (the home screen scrolls to the top). */
+    var feedVersion by mutableIntStateOf(0)
+        private set
 
     private var page = 1
     private var job: Job? = null
@@ -44,6 +48,7 @@ class FeedViewModel : ViewModel() {
         if (clean == tags && !forYou) return
         tags = clean
         forYou = false
+        feedVersion++
         if (learn && clean.isNotEmpty()) Interests.noteSearch(clean)
         posts.clear()
         refresh()
@@ -52,6 +57,7 @@ class FeedViewModel : ViewModel() {
     fun showForYou() {
         if (forYou) return
         forYou = true
+        feedVersion++
         tags = ""
         posts.clear()
         refresh()

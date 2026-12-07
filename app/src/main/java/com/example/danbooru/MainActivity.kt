@@ -2,16 +2,29 @@ package com.example.danbooru
 
 import android.graphics.Color as AColor
 import android.os.Bundle
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -73,6 +86,21 @@ fun App() {
     LaunchedEffect(stack.isEmpty()) { if (stack.isEmpty()) feeds.clear() }
     LaunchedEffect(Unit) { Interests.loadExplore() }
 
+    val homeState = rememberLazyStaggeredGridState()          // lives here so Home keeps its place when you visit other tabs
+    var barsVisible by remember { mutableStateOf(true) }      // top bar + bottom buttons
+    val homeAtTop by remember {
+        derivedStateOf { homeState.firstVisibleItemIndex == 0 && homeState.firstVisibleItemScrollOffset == 0 }
+    }
+    var lastVersion by remember { mutableIntStateOf(vm.feedVersion) }
+    var confirmExit by remember { mutableStateOf(false) }
+    LaunchedEffect(vm.feedVersion) {                          // a new search / For You starts at the top
+        if (vm.feedVersion != lastVersion) { lastVersion = vm.feedVersion; barsVisible = true; homeState.scrollToItem(0) }
+    }
+    LaunchedEffect(homeTop) {                                 // Home tapped (or Back) while on Home
+        if (homeTop > 0) { barsVisible = true; homeState.animateScrollToItem(0) }
+    }
+    LaunchedEffect(tab) { barsVisible = true }
+
     // changing which ratings are shown reloads the home feed
     var lastRatings by remember { mutableStateOf(AppSettings.ratings) }
     LaunchedEffect(AppSettings.ratings) {
@@ -80,8 +108,27 @@ fun App() {
     }
 
     Box(Modifier.fillMaxSize().background(Color.White)) {
+        // lowest priority: screens drawn on top have their own Back handling
+        BackHandler {
+            when {
+                tab != 0 -> tab = 0            // Search / Account -> Home
+                !homeAtTop -> homeTop++        // Home, scrolled down -> back to the top
+                else -> confirmExit = true     // Home, at the top -> ask before closing
+            }
+        }
+        if (confirmExit) {
+            AlertDialog(
+                onDismissRequest = { confirmExit = false },
+                title = { Text("Close Danbooru?") },
+                confirmButton = { TextButton(onClick = { confirmExit = false; ctx.findActivity()?.finish() }) { Text("Close") } },
+                dismissButton = { TextButton(onClick = { confirmExit = false }) { Text("Stay") } },
+            )
+        }
         when (tab) {
-            0 -> HomeScreen(vm, scrollTop = homeTop, onOpen = { stack.add(Open(it, vm.posts, vm::loadMore)) }, onMore = { sheet = it })
+            0 -> HomeScreen(
+                vm, homeState, barsVisible, { barsVisible = it },
+                onOpen = { stack.add(Open(it, vm.posts, vm::loadMore)) }, onMore = { sheet = it },
+            )
             1 -> SearchScreen(history, onSearch = { vm.search(it); tab = 0 })
             else -> AccountScreen(
                 onLogin = { page = "login" },
@@ -92,7 +139,15 @@ fun App() {
                 onSettings = { page = "settings" },
             )
         }
-        BottomNav(tab, onSelect = { i -> if (i == 0 && tab == 0) homeTop++ else tab = i }, modifier = Modifier.align(Alignment.BottomCenter))
+        // the bottom buttons hide and show together with the home top bar
+        AnimatedVisibility(
+            visible = tab != 0 || barsVisible,
+            modifier = Modifier.align(Alignment.BottomCenter),
+            enter = slideInVertically { it } + fadeIn(),
+            exit = slideOutVertically { it } + fadeOut(),
+        ) {
+            BottomNav(tab, onSelect = { i -> if (i == 0 && tab == 0) homeTop++ else tab = i })
+        }
 
         when (page) {
             "saved" -> {
@@ -160,4 +215,13 @@ fun App() {
 
         slide?.let { s -> SlideshowScreen(s.list, s.start, s.more, onClose = { slide = null }) }
     }
+}
+
+private fun Context.findActivity(): Activity? {
+    var c: Context = this
+    while (c is ContextWrapper) {
+        if (c is Activity) return c
+        c = c.baseContext
+    }
+    return null
 }

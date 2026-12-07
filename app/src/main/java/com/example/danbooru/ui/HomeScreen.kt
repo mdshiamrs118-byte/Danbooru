@@ -17,14 +17,17 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.items
-import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -40,13 +43,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -73,10 +75,14 @@ private data class Chip(val label: String, val kind: Int, val tag: String)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HomeScreen(vm: FeedViewModel, scrollTop: Int, onOpen: (Post) -> Unit, onMore: (Post) -> Unit) {
-    val state = rememberLazyStaggeredGridState()
-    var headerVisible by remember { mutableStateOf(true) }
-
+fun HomeScreen(
+    vm: FeedViewModel,
+    state: LazyStaggeredGridState,
+    barsVisible: Boolean,
+    onBarsVisible: (Boolean) -> Unit,
+    onOpen: (Post) -> Unit,
+    onMore: (Post) -> Unit,
+) {
     val nearEnd by remember {
         derivedStateOf {
             val info = state.layoutInfo
@@ -88,16 +94,14 @@ fun HomeScreen(vm: FeedViewModel, scrollTop: Int, onOpen: (Post) -> Unit, onMore
         derivedStateOf { state.firstVisibleItemIndex == 0 && state.firstVisibleItemScrollOffset == 0 }
     }
     LaunchedEffect(nearEnd, vm.posts.size) { if (nearEnd && AppSettings.endless) vm.loadMore() }
-    LaunchedEffect(vm.tags, vm.forYou) { state.scrollToItem(0); headerVisible = true }
-    LaunchedEffect(scrollTop) { if (scrollTop > 0) { headerVisible = true; state.animateScrollToItem(0) } }
-    LaunchedEffect(atTop) { if (atTop) headerVisible = true }
+    LaunchedEffect(atTop) { if (atTop) onBarsVisible(true) }
 
-    // finger moves up (feed goes forward) -> hide the top bar; finger moves down -> show it again
+    // finger moves up (feed goes forward) -> hide the bars; finger moves down -> show them again
     val connection = remember {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (available.y < -6f) headerVisible = false
-                else if (available.y > 6f) headerVisible = true
+                if (available.y < -6f) onBarsVisible(false)
+                else if (available.y > 6f) onBarsVisible(true)
                 return Offset.Zero
             }
         }
@@ -112,78 +116,88 @@ fun HomeScreen(vm: FeedViewModel, scrollTop: Int, onOpen: (Post) -> Unit, onMore
         }
     }
 
-    Column(Modifier.fillMaxSize().statusBarsPadding().nestedScroll(connection)) {
-        AnimatedVisibility(
-            visible = headerVisible,
-            enter = expandVertically() + fadeIn(),
-            exit = shrinkVertically() + fadeOut(),
-        ) {
-            Column {
-                Header()
-                ChipRow(
-                    chips = chips,
-                    isSelected = { c ->
-                        when (c.kind) {
-                            0 -> !vm.forYou && vm.tags.isEmpty()
-                            1 -> vm.forYou
-                            else -> !vm.forYou && vm.tags == c.tag
+    Box(Modifier.fillMaxSize().nestedScroll(connection)) {
+        Column(Modifier.fillMaxSize()) {
+            AnimatedVisibility(
+                visible = barsVisible,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut(),
+            ) {
+                // the top bar owns the status bar area while it is shown; once it hides, the feed uses that area too
+                Column(Modifier.background(Color.White).statusBarsPadding()) {
+                    Header()
+                    ChipRow(
+                        chips = chips,
+                        isSelected = { c ->
+                            when (c.kind) {
+                                0 -> !vm.forYou && vm.tags.isEmpty()
+                                1 -> vm.forYou
+                                else -> !vm.forYou && vm.tags == c.tag
+                            }
+                        },
+                        onSelect = { c ->
+                            when (c.kind) {
+                                0 -> vm.search("", learn = false)
+                                1 -> vm.showForYou()
+                                else -> vm.search(c.tag, learn = false)
+                            }
+                        },
+                    )
+                }
+            }
+            PullToRefreshBox(
+                isRefreshing = vm.refreshing,
+                onRefresh = vm::refresh,
+                modifier = Modifier.weight(1f),
+            ) {
+                LazyVerticalStaggeredGrid(
+                    columns = StaggeredGridCells.Fixed(AppSettings.columns),
+                    state = state,
+                    contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 6.dp, bottom = 110.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalItemSpacing = 6.dp,
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    if (vm.forYou && Interests.items.none { it.enabled }) {
+                        item(span = StaggeredGridItemSpan.FullLine) {
+                            Text(
+                                "Nothing learned yet, so this shows popular images. Favorite or download images, search, or add tags in Settings > Recommendations to shape it.",
+                                Modifier.padding(12.dp), color = Color.Gray, fontSize = 14.sp,
+                            )
                         }
-                    },
-                    onSelect = { c ->
-                        when (c.kind) {
-                            0 -> vm.search("", learn = false)
-                            1 -> vm.showForYou()
-                            else -> vm.search(c.tag, learn = false)
+                    }
+                    items(vm.posts, key = { it.id }) { PinCard(it, onOpen, onMore) }
+                    if (!AppSettings.endless && !vm.endReached && !vm.loading && vm.posts.isNotEmpty()) {
+                        item(span = StaggeredGridItemSpan.FullLine) {
+                            Box(Modifier.fillMaxWidth().padding(8.dp), Alignment.Center) {
+                                TextButton(onClick = vm::loadMore) { Text("Load more") }
+                            }
                         }
-                    },
-                )
+                    }
+                    vm.error?.let { msg ->
+                        item(span = StaggeredGridItemSpan.FullLine) {
+                            Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(msg, color = Color.Gray)
+                                TextButton(onClick = { vm.loadMore().also { if (vm.posts.isEmpty()) vm.refresh() } }) { Text("Retry") }
+                            }
+                        }
+                    }
+                    if (vm.loading && !vm.refreshing) {
+                        item(span = StaggeredGridItemSpan.FullLine) {
+                            Box(Modifier.fillMaxWidth().padding(16.dp), Alignment.Center) {
+                                CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 3.dp)
+                            }
+                        }
+                    }
+                }
             }
         }
-        PullToRefreshBox(
-            isRefreshing = vm.refreshing,
-            onRefresh = vm::refresh,
-            modifier = Modifier.weight(1f),
-        ) {
-            LazyVerticalStaggeredGrid(
-                columns = StaggeredGridCells.Fixed(AppSettings.columns),
-                state = state,
-                contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 6.dp, bottom = 110.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalItemSpacing = 6.dp,
-                modifier = Modifier.fillMaxSize(),
-            ) {
-                if (vm.forYou && Interests.items.none { it.enabled }) {
-                    item(span = StaggeredGridItemSpan.FullLine) {
-                        Text(
-                            "Nothing learned yet, so this shows popular images. Favorite or download images, search, or add tags in Settings > Recommendations to shape it.",
-                            Modifier.padding(12.dp), color = Color.Gray, fontSize = 14.sp,
-                        )
-                    }
-                }
-                items(vm.posts, key = { it.id }) { PinCard(it, onOpen, onMore) }
-                if (!AppSettings.endless && !vm.endReached && !vm.loading && vm.posts.isNotEmpty()) {
-                    item(span = StaggeredGridItemSpan.FullLine) {
-                        Box(Modifier.fillMaxWidth().padding(8.dp), Alignment.Center) {
-                            TextButton(onClick = vm::loadMore) { Text("Load more") }
-                        }
-                    }
-                }
-                vm.error?.let { msg ->
-                    item(span = StaggeredGridItemSpan.FullLine) {
-                        Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(msg, color = Color.Gray)
-                            TextButton(onClick = { vm.loadMore().also { if (vm.posts.isEmpty()) vm.refresh() } }) { Text("Retry") }
-                        }
-                    }
-                }
-                if (vm.loading && !vm.refreshing) {
-                    item(span = StaggeredGridItemSpan.FullLine) {
-                        Box(Modifier.fillMaxWidth().padding(16.dp), Alignment.Center) {
-                            CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 3.dp)
-                        }
-                    }
-                }
-            }
+        // keeps the clock and battery readable while the feed runs under the status bar
+        if (!barsVisible) {
+            Box(
+                Modifier.align(Alignment.TopStart).fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars)
+                    .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.7f), Color.Transparent)))
+            )
         }
     }
 }
