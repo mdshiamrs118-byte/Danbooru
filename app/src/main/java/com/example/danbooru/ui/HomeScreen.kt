@@ -1,5 +1,6 @@
 package com.example.danbooru.ui
 
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.border
@@ -109,6 +110,7 @@ fun HomeScreen(
     val atTop by remember {
         derivedStateOf { state.firstVisibleItemIndex == 0 && state.firstVisibleItemScrollOffset == 0 }
     }
+    val toTop = rememberToTop(state)
     LaunchedEffect(nearEnd, vm.posts.size) { if (nearEnd && AppSettings.endless) vm.loadMore() }
     LaunchedEffect(atTop) { if (atTop) onBarsVisible(true) }
 
@@ -173,7 +175,7 @@ fun HomeScreen(
                     contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 6.dp, bottom = 110.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalItemSpacing = 6.dp,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize().nestedScroll(toTop.connection),
                 ) {
                     if (vm.forYou && Interests.visible().none { it.enabled }) {
                         item(span = StaggeredGridItemSpan.FullLine) {
@@ -217,6 +219,8 @@ fun HomeScreen(
                 }
             }
         }
+        // sits above the bottom buttons
+        ToTopButton(toTop, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 96.dp))
         // keeps the clock and battery readable while the feed runs under the status bar
         if (!barsVisible) {
             Box(

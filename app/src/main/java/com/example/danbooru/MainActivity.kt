@@ -1,5 +1,6 @@
 package com.example.danbooru
 
+import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import android.graphics.Color as AColor
 import android.os.Bundle
 import android.app.Activity
@@ -68,7 +69,13 @@ class MainActivity : ComponentActivity() {
 }
 
 /** An opened post, the list it was opened from (used for swiping) and how to load more of that list. */
-data class Open(val post: Post, val list: List<Post>, val more: () -> Unit)
+data class Open(
+    val post: Post,
+    val list: List<Post>,
+    val more: () -> Unit,
+    /** Where this page is scrolled to. Kept here so Back returns to the same spot. */
+    val grid: LazyStaggeredGridState = LazyStaggeredGridState(),
+)
 
 /** A running slideshow: the list it plays through, where it started and how to load more. */
 data class Slide(val list: List<Post>, val start: Int, val more: () -> Unit)
@@ -205,6 +212,7 @@ fun App() {
             DetailScreen(
                 post = post,
                 feed = feed,
+                gridState = cur.grid,
                 onBack = { stack.removeAt(stack.lastIndex) },
                 onOpenPost = { stack.add(Open(it, feed.posts, feed::loadMore)) },
                 onMore = { sheet = it },

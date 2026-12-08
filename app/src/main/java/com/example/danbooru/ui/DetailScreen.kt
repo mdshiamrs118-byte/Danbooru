@@ -1,5 +1,8 @@
 package com.example.danbooru.ui
 
+import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
@@ -26,7 +29,6 @@ import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.items
-import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -87,6 +89,7 @@ import kotlinx.coroutines.launch
 fun DetailScreen(
     post: Post,
     feed: RelatedFeed,
+    gridState: LazyStaggeredGridState,
     onBack: () -> Unit,
     onOpenPost: (Post) -> Unit,
     onMore: (Post) -> Unit,
@@ -103,8 +106,8 @@ fun DetailScreen(
         val fav = Favorites.isFavorite(post.id)
         LaunchedEffect(post.id, Session.loggedIn) { Favorites.check(post.id) }
 
-        val gridState = rememberLazyStaggeredGridState()
-        val nearEnd by remember {
+        val toTop = rememberToTop(gridState)
+        val nearEnd by remember(gridState) {
             derivedStateOf {
                 val info = gridState.layoutInfo
                 val last = info.visibleItemsInfo.lastOrNull()?.index ?: 0
@@ -120,7 +123,7 @@ fun DetailScreen(
                 contentPadding = PaddingValues(start = 4.dp, end = 4.dp, bottom = 40.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalItemSpacing = 6.dp,
-                modifier = Modifier.fillMaxSize().statusBarsPadding(),
+                modifier = Modifier.fillMaxSize().statusBarsPadding().nestedScroll(toTop.connection),
             ) {
                 item(span = StaggeredGridItemSpan.FullLine) {
                     Column(Modifier.fillMaxWidth()) {
@@ -179,6 +182,8 @@ fun DetailScreen(
                     }
                 }
             }
+
+            ToTopButton(toTop, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 24.dp))
 
             Box(
                 Modifier.statusBarsPadding().padding(12.dp).size(44.dp).clip(RoundedCornerShape(14.dp))
