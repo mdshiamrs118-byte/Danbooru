@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CancellationException
@@ -29,7 +30,12 @@ data class Interest(
     val enabled: Boolean = true,
     val manual: Boolean = false,      // added by you
     val searches: Int = 0,            // times you searched it
+    val boosts: Int = 0,              // images with "See more like this" on that raise it
 )
+
+/** What "See more like this" did to one tag, so it can be undone. */
+@Serializable
+data class Boost(val tag: String, val wasOff: Boolean = false, val wasRemoved: Boolean = false)
 
 /**
  * What you like. Worked out from your saved images and favorites (see [Recommender]) plus searches,
@@ -45,6 +51,8 @@ object Interests {
     /** A few random popular tags for variety (top bar and For You). */
     val explore = mutableStateListOf<String>()
 
+    /** Images with "See more like this" on. */
+    private val boosted = mutableStateMapOf<Long, List<Boost>>()
     private val removed = HashSet<String>()        // tags you deleted: learning does not bring them back
     private val ignoredPosts = HashSet<Long>()     // images from before a reset: no longer learned from
     private val siteCounts = HashMap<String, Long>()
@@ -67,6 +75,9 @@ object Interests {
             if (x.size == 3) searchLog[x[0]] = (x[1].toIntOrNull() ?: 0) to (x[2].toIntOrNull() ?: 1)
         }
         items.filter { it.searches > 0 && it.tag !in searchLog }.forEach { searchLog[it.tag] = it.category to it.searches }
+        prefs.getString("reco_boosted", null)?.let { s ->
+            runCatching { boosted.putAll(json.decodeFromString<Map<Long, List<Boost>>>(s)) }
+        }
         // tags learned by the old scoring are dropped once; your own tags stay
         if (prefs.getInt("reco_version", 1) < 2) {
             items.removeAll { !it.manual && !it.userSet }
@@ -82,6 +93,7 @@ object Interests {
             .putStringSet("reco_removed", removed.toSet())
             .putStringSet("reco_ignored", ignoredPosts.map { it.toString() }.toSet())
             .putStringSet("reco_searches", searchLog.map { (t, v) -> "$t ${v.first} ${v.second}" }.toSet())
+            .putString("reco_boosted", json.encodeToString(boosted.toMap()))
             .apply()
     }
 
@@ -89,15 +101,17 @@ object Interests {
 
     /** False for a tag that only comes from searches while "Use search images" is off. */
     fun active(i: Interest): Boolean =
-        i.manual || i.userSet || i.score > 0 || i.searches == 0 || AppSettings.useSearch
+        i.manual || i.userSet || i.boosts > 0 || i.score > 0 || i.searches == 0 || AppSettings.useSearch
 
     /** The tags currently in play, whether switched on or off. */
     fun visible(): List<Interest> = items.filter(::active)
 
-    /** 0..1. Your own setting wins; otherwise the stronger of liked images and searches. */
-    fun weight(i: Interest): Double =
-        if (i.userSet) (i.intensity / 5.0) * (i.intensity / 5.0)
+    /** 0..1. Your own setting wins over learning; "See more like this" raises either. */
+    fun weight(i: Interest): Double {
+        val base = if (i.userSet) (i.intensity / 5.0) * (i.intensity / 5.0)
         else maxOf(i.score, if (AppSettings.useSearch) minOf(0.6, 0.15 * i.searches) else 0.0, 0.04)
+        return if (i.boosts > 0) minOf(1.0, maxOf(0.64, base + 0.2 * i.boosts)) else base
+    }
 
     private fun intensityFor(w: Double) = kotlin.math.ceil(w * 5).toInt().coerceIn(1, 5)
 
@@ -152,7 +166,7 @@ object Interests {
         for (old in items) {
             val l = byTag[old.tag]
             val s = l?.strength ?: 0.0
-            val keep = l != null || old.manual || old.userSet || !old.enabled || old.searches > 0
+            val keep = l != null || old.manual || old.userSet || !old.enabled || old.searches > 0 || old.boosts > 0
             if (!keep) continue
             val n = old.copy(score = s, category = l?.category ?: old.category)
             next.add(if (n.userSet) n else n.copy(intensity = intensityFor(weight(n))))
@@ -243,15 +257,21 @@ object Interests {
     }
 
     private fun trimSearches() {
-        fun searchOnly(i: Interest) = !i.manual && !i.userSet && i.enabled && i.score == 0.0
+        fun searchOnly(i: Interest) = !i.manual && !i.userSet && i.enabled && i.score == 0.0 && i.boosts == 0
         while (items.count(::searchOnly) > 20) items.remove(items.filter(::searchOnly).minBy { it.searches })
     }
+
+    /** The tags "See more like this" raised for this image, or null when it is off. */
+    fun boostedTags(postId: Long): List<String>? = boosted[postId]?.map { it.tag }
+
+    private fun refreshed(i: Interest) = if (i.userSet) i else i.copy(intensity = intensityFor(weight(i)))
 
     /**
      * "See more like this": raises one character, artist, series and general tag of the post.
      * The general tag is the one you already like most. Returns those tags.
      */
     fun seeMore(post: Post): List<String> {
+        boostedTags(post.id)?.let { return it }
         val known = items.associate { it.tag to weight(it) }
         fun pick(tags: String) = tags.tagList().maxByOrNull { known[it] ?: 0.0 }
         val picks = listOfNotNull(
@@ -260,14 +280,33 @@ object Interests {
             pick(post.copyright)?.let { it to 3 },
             pick(post.general)?.takeIf { it in known }?.let { it to 0 },
         )
-        for ((tag, cat) in picks) {
-            removed.remove(tag)
+        if (picks.isEmpty()) return emptyList()
+        val done = picks.map { (tag, cat) ->
+            val wasRemoved = removed.remove(tag)
             val i = items.indexOfFirst { it.tag == tag }
-            if (i >= 0) items[i] = items[i].copy(intensity = maxOf(4, minOf(5, items[i].intensity + 1)), userSet = true, enabled = true)
-            else items.add(Interest(tag, cat, intensity = 4, userSet = true))
+            val old = if (i >= 0) items[i] else Interest(tag, cat)
+            val new = refreshed(old.copy(boosts = old.boosts + 1, enabled = true))
+            if (i >= 0) items[i] = new else items.add(new)
+            Boost(tag, wasOff = !old.enabled, wasRemoved = wasRemoved)
+        }
+        boosted[post.id] = done
+        save()
+        return done.map { it.tag }
+    }
+
+    /** Takes back "See more like this" for this image. */
+    fun undoSeeMore(postId: Long) {
+        val done = boosted.remove(postId) ?: return
+        for (b in done) {
+            if (b.wasRemoved) removed.add(b.tag)
+            val i = items.indexOfFirst { it.tag == b.tag }
+            if (i < 0) continue
+            val n = items[i].copy(boosts = (items[i].boosts - 1).coerceAtLeast(0))
+            val off = if (b.wasOff && n.boosts == 0) n.copy(enabled = false) else n
+            val noReason = !off.manual && !off.userSet && off.enabled && off.boosts == 0 && off.score == 0.0 && off.searches == 0
+            if (noReason) items.removeAt(i) else items[i] = refreshed(off)
         }
         save()
-        return picks.map { it.first }
     }
 
     fun add(tag: String, category: Int) {
@@ -282,7 +321,7 @@ object Interests {
 
     fun setIntensity(tag: String, n: Int) {
         val i = items.indexOfFirst { it.tag == tag }
-        if (i >= 0) { items[i] = items[i].copy(intensity = n.coerceIn(1, 5), userSet = true); save() }
+        if (i >= 0) { items[i] = items[i].copy(intensity = n.coerceIn(1, 5), userSet = true, boosts = 0); save() }
     }
 
     fun toggle(tag: String) {
@@ -290,7 +329,16 @@ object Interests {
         if (i >= 0) { items[i] = items[i].copy(enabled = !items[i].enabled); save() }
     }
 
-    fun remove(tag: String) { items.removeAll { it.tag == tag }; removed.add(tag); save() }
+    fun remove(tag: String) {
+        items.removeAll { it.tag == tag }
+        removed.add(tag)
+        // an image whose boosted tags are all gone is no longer highlighted
+        for ((id, list) in boosted.toMap()) {
+            val left = list.filter { it.tag != tag }
+            if (left.isEmpty()) boosted.remove(id) else boosted[id] = left
+        }
+        save()
+    }
 
     private fun forgetLikes() {
         Library.posts.forEach { ignoredPosts.add(it.id) }
@@ -301,12 +349,12 @@ object Interests {
     /** Starts learning afresh: current images and searches stop counting. */
     fun removeLearned() {
         forgetLikes()
-        items.removeAll { !it.manual && !it.userSet }
+        items.removeAll { !it.manual && !it.userSet && it.boosts == 0 }
         for (i in items.indices) items[i] = items[i].copy(score = 0.0, searches = 0)
         save()
     }
 
-    fun clearAll() { forgetLikes(); items.clear(); removed.clear(); save() }
+    fun clearAll() { forgetLikes(); items.clear(); removed.clear(); boosted.clear(); save() }
 
     /** Top-bar tags: your strongest interests first. */
     fun chipTags(): List<String> =

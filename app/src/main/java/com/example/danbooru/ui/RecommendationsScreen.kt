@@ -185,7 +185,7 @@ private fun InterestRow(i: Interest, active: Boolean) {
             Column(Modifier.weight(1f)) {
                 Text(i.tag.replace('_', ' '), color = catColor(i.category), fontSize = 17.sp, fontWeight = FontWeight.Bold)
                 Text(
-                    Interests.catName(i.category) + " · " + (if (i.manual) "added by you" else if (i.userSet) "set by you" else "learned"),
+                    Interests.catName(i.category) + " · " + (if (i.manual) "added by you" else if (i.userSet) "set by you" else if (i.boosts > 0) "see more" else "learned"),
                     fontSize = 12.sp, color = Color.Gray,
                 )
             }

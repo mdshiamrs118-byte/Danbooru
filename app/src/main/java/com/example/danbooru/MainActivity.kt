@@ -42,6 +42,7 @@ import com.example.danbooru.ui.BottomNav
 import com.example.danbooru.ui.DetailScreen
 import com.example.danbooru.ui.HomeScreen
 import com.example.danbooru.ui.LoginScreen
+import com.example.danbooru.ui.NoticePopup
 import com.example.danbooru.ui.PinTheme
 import com.example.danbooru.ui.PostSheet
 import com.example.danbooru.ui.RecommendationsScreen
@@ -238,6 +239,8 @@ fun App() {
         }
 
         slide?.let { s -> SlideshowScreen(s.list, s.start, s.more, onClose = { slide = null }) }
+
+        NoticePopup(Modifier.align(Alignment.TopCenter))   // last, so it shows above every screen
     }
 }
 

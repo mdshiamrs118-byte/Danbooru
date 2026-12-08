@@ -8,6 +8,9 @@ import android.provider.MediaStore
 import android.widget.Toast
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -33,6 +36,15 @@ object Library {
     /** Running downloads: post id -> 0..1, or -1 while the size is unknown. */
     val progress = mutableStateMapOf<Long, Float>()
 
+    /** The popup at the top of the screen. [id] changes every time, so the same text can show again. */
+    data class Notice(val id: Int, val text: String)
+    var notice by mutableStateOf<Notice?>(null)
+        private set
+    private var noticeCount = 0
+
+    fun popup(text: String) { notice = Notice(++noticeCount, text) }
+    fun dismissPopup() { notice = null }
+
     fun init(ctx: Context) {
         if (::dir.isInitialized) return
         app = ctx.applicationContext
@@ -52,11 +64,10 @@ object Library {
     fun toast(msg: String) = Toast.makeText(app, msg, Toast.LENGTH_SHORT).show()
 
     fun save(p: Post) {
-        if (files.containsKey(p.id)) { toast("Already saved"); return }
+        if (files.containsKey(p.id)) { popup("Already downloaded"); return }
         if (p.id in progress) return
         val url = p.fileUrl ?: p.largeUrl
         if (url == null) { toast("No file link for this post"); return }
-        toast("Downloading…")
         progress[p.id] = -1f
         scope.launch {
             val ext = p.ext.ifBlank { "jpg" }
@@ -69,7 +80,7 @@ object Library {
                 files[p.id] = img
                 posts.add(0, p)
                 Interests.likesChanged()
-                toast("Saved")
+                popup("Image downloaded!")
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

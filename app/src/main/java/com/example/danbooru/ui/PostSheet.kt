@@ -1,5 +1,15 @@
 package com.example.danbooru.ui
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ThumbUp
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -125,10 +135,9 @@ fun PostSheet(
             Spacer(Modifier.height(10.dp))
 
             SheetRow(Icons.Outlined.PlayCircle, "Slideshow") { onSlideshow(); onDismiss() }
-            SheetRow(Icons.Outlined.ThumbUp, "See more like this") {
-                val t = Interests.seeMore(post)
-                Library.toast(if (t.isEmpty()) "Nothing to learn from this post" else "More of: " + t.joinToString(", ") { it.replace('_', ' ') })
-                onDismiss()
+            SeeMoreRow(Interests.boostedTags(post.id)) {
+                if (Interests.boostedTags(post.id) != null) Interests.undoSeeMore(post.id)
+                else if (Interests.seeMore(post).isEmpty()) Library.toast("Nothing to learn from this post")
             }
             SheetRow(Icons.Outlined.Share, "Share") { Actions.share(ctx, post); onDismiss() }
             SheetRow(Icons.Outlined.Download, "Download image") { Actions.download(ctx, post); onDismiss() }
@@ -173,6 +182,42 @@ private fun SheetRow(icon: ImageVector, label: String, onClick: () -> Unit) {
     ) {
         Icon(icon, null, Modifier.size(24.dp))
         Text(label, Modifier.padding(start = 20.dp), fontSize = 18.sp)
+    }
+}
+
+/** Highlighted while on; [tags] is null when off. */
+@Composable
+private fun SeeMoreRow(tags: List<String>?, onClick: () -> Unit) {
+    val on = tags != null
+    val background by animateColorAsState(if (on) Color(0xFFFDE3E7) else Color.Transparent, label = "seeMore")
+    val iconScale by animateFloatAsState(
+        if (on) 1.15f else 1f, spring(dampingRatio = Spring.DampingRatioHighBouncy), label = "thumb",
+    )
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 8.dp).clip(RoundedCornerShape(16.dp)).background(background)
+            .toggleable(value = on, role = Role.Switch, onValueChange = { onClick() })
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            if (on) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp, null,
+            Modifier.size(24.dp).graphicsLayer { scaleX = iconScale; scaleY = iconScale },
+            tint = if (on) PinRed else LocalContentColor.current,
+        )
+        Column(Modifier.padding(start = 20.dp).weight(1f)) {
+            Text(
+                "See more like this", fontSize = 18.sp,
+                color = if (on) PinRed else Color.Unspecified,
+                fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
+            )
+            if (tags != null) {
+                Text(
+                    tags.joinToString(", ") { it.replace('_', ' ') } + " · tap to undo",
+                    fontSize = 12.sp, color = Color.Gray,
+                )
+            }
+        }
+        if (on) Icon(Icons.Filled.Check, "On", Modifier.size(22.dp), tint = PinRed)
     }
 }
 
