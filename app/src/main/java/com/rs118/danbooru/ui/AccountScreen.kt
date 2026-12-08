@@ -205,7 +205,7 @@ private fun BoardCard(title: String, subtitle: String, posts: List<Post>, onClic
 private fun Thumb(p: Post?, modifier: Modifier) {
     if (p != null) {
         AsyncImage(
-            model = Library.file(p.id) ?: p.gridUrl,
+            model = Library.local(p.id) ?: p.gridUrl,
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = modifier,

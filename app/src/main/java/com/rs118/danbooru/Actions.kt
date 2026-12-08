@@ -51,7 +51,7 @@ object Actions {
         if (url.startsWith("http")) ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
     }
 
-    /** Saves the image into the in-app library (offline) and the gallery. */
+    /** Saves the image to the Saved page (kept in the gallery or inside the app). */
     @Suppress("UNUSED_PARAMETER")
     fun download(ctx: Context, p: Post) = Library.save(p)
 }

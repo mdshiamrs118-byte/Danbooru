@@ -1,5 +1,9 @@
 package com.rs118.danbooru.ui
 
+import androidx.compose.material3.Button
+import androidx.compose.runtime.LaunchedEffect
+import com.rs118.danbooru.formatBytes
+import com.rs118.danbooru.imageCount
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -66,9 +70,6 @@ fun SettingsScreen(history: HistoryStore, onBack: () -> Unit, onRecommendations:
                 SwitchRow(label, null, AppSettings.allows(r)) { AppSettings.toggleRating(r) }
             }
 
-            Header("Downloads")
-            DownloadLimit()
-
             Header("Slideshow")
             Text("Time per image", Modifier.padding(horizontal = 24.dp, vertical = 6.dp), fontSize = 17.sp)
             Row(Modifier.padding(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -77,9 +78,13 @@ fun SettingsScreen(history: HistoryStore, onBack: () -> Unit, onRecommendations:
             SwitchRow("Loop", "Start again from the first image at the end", AppSettings.slideLoop) { AppSettings.changeSlideLoop(it) }
 
             Header("Downloads")
-            SwitchRow("Copy to gallery", "Also put downloaded images in Pictures/Danbooru", AppSettings.galleryCopy) {
+            SwitchRow("Copy to gallery", "Keep new downloads in Pictures/Danbooru instead of inside the app", AppSettings.galleryCopy) {
                 AppSettings.changeGalleryCopy(it)
             }
+            DownloadLimit()
+
+            Header("Storage")
+            StorageSection()
 
             Header("Data")
             Row(
@@ -91,6 +96,30 @@ fun SettingsScreen(history: HistoryStore, onBack: () -> Unit, onRecommendations:
                 Text("Clear search history (${history.items.size})", fontSize = 17.sp)
             }
         }
+    }
+}
+
+/** Space used by the images inside the app, and the button that frees what the gallery already has. */
+@Composable
+private fun StorageSection() {
+    LaunchedEffect(Unit) { Library.refresh() }
+    val u = Library.usage
+    Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp)) {
+        Text("In-app downloaded images", fontSize = 17.sp)
+        Text("${formatBytes(u.appBytes)} · ${imageCount(u.appImages)}", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Text("${imageCount(u.galleryOnly)} kept only in the gallery", fontSize = 13.sp, color = Muted)
+        if (u.missing > 0) {
+            Text("${imageCount(u.missing)} no longer in the gallery (shown from online)", fontSize = 13.sp, color = Muted)
+        }
+        Button(
+            onClick = { Library.cleanUp() },
+            enabled = !Library.cleaning,
+            modifier = Modifier.padding(top = 12.dp),
+        ) { Text(if (Library.cleaning) "Cleaning…" else "Clean up leftover images") }
+        Text(
+            "Removes app copies of images that are already in your gallery, and unfinished downloads. They stay in Saved.",
+            fontSize = 13.sp, color = Muted,
+        )
     }
 }
 

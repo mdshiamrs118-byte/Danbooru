@@ -130,7 +130,7 @@ fun DetailScreen(
                 item(span = StaggeredGridItemSpan.FullLine) {
                     Column(Modifier.fillMaxWidth()) {
                         AsyncImage(
-                            model = Library.file(post.id) ?: post.detailUrl,
+                            model = Library.local(post.id) ?: post.detailUrl,
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxWidth().aspectRatio(post.ratio)
@@ -211,7 +211,7 @@ private fun ZoomViewer(post: Post, onClose: () -> Unit) {
     var off by remember { mutableStateOf(Offset.Zero) }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         AsyncImage(
-            model = ImageRequest.Builder(LocalContext.current).data(Library.file(post.id) ?: post.fileUrl ?: post.detailUrl).size(2400).build(),
+            model = ImageRequest.Builder(LocalContext.current).data(Library.local(post.id) ?: post.fileUrl ?: post.detailUrl).size(2400).build(),
             contentDescription = null,
             contentScale = ContentScale.Fit,
             modifier = Modifier.fillMaxSize()

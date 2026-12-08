@@ -1,12 +1,10 @@
 package com.rs118.danbooru
 
-import android.content.ContentValues
 import android.content.Context
-import android.os.Build
-import android.os.Environment
-import android.provider.MediaStore
+import android.net.Uri
 import android.widget.Toast
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -15,21 +13,34 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
 
 /**
- * Saved images. Each save keeps the image file and the post's data (tags, info) inside the app,
- * so saved posts open fully offline. A copy is also put in the phone gallery (Pictures/Danbooru).
+ * Saved images. A post's data (tags, info) is always kept inside the app. Its image is either inside
+ * the app, or only in the phone gallery (Pictures/Danbooru) so it is not stored twice. See [SavedFiles].
  */
 object Library {
     private lateinit var app: Context
     private lateinit var dir: File
+    private lateinit var store: SavedFiles
     private val json = Json { ignoreUnknownKeys = true; coerceInputValues = true }
-    private val files = HashMap<Long, File>()
+    private val files = mutableStateMapOf<Long, File>()       // images inside the app
+    private val inGallery = mutableStateMapOf<Long, String>() // gallery refs
+    private val missing = mutableStateMapOf<Long, Boolean>()  // gallery pictures that were deleted or can't be read
+    private val forceGallery = HashSet<Long>()
+    private val fileLock = Mutex()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+
+    data class Usage(val appImages: Int = 0, val appBytes: Long = 0, val galleryOnly: Int = 0, val missing: Int = 0)
+    var usage by mutableStateOf(Usage())
+        private set
+    var cleaning by mutableStateOf(false)
+        private set
 
     val posts = mutableStateListOf<Post>()
 
@@ -47,22 +58,94 @@ object Library {
         app = ctx.applicationContext
         Downloads.worker = ::fetch
         dir = File(app.filesDir, "saved").apply { mkdirs() }
+        store = SavedFiles(dir, PhoneGallery(app))
         val metas = dir.listFiles { f -> f.extension == "json" }.orEmpty().sortedByDescending { it.lastModified() }
         for (m in metas) {
             val p = runCatching { json.decodeFromString<Post>(m.readText()) }.getOrNull() ?: continue
-            val img = dir.listFiles { f -> f.name.startsWith("${p.id}.") && f.extension != "json" }
-                ?.firstOrNull() ?: continue
-            files[p.id] = img
+            val img = store.image(p.id)
+            val ref = store.ref(p.id)
+            if (img == null && ref == null) continue
+            if (img != null) files[p.id] = img
+            if (ref != null) inGallery[p.id] = ref
             posts.add(p)
+        }
+        refresh()
+    }
+
+    /** What to show for a saved post: the app copy, else the gallery copy, else null (load it online). */
+    fun local(id: Long): Any? = files[id] ?: inGallery[id]?.takeIf { missing[id] != true }?.let { Uri.parse(it) }
+
+    fun isInGallery(id: Long): Boolean = inGallery[id] != null && missing[id] != true
+
+    /** Re-checks which gallery pictures still exist and how much space the app copies use. */
+    fun refresh() {
+        scope.launch {
+            val refs = inGallery.toMap()
+            val gone = withContext(Dispatchers.IO) { refs.filterValues { !store.exists(it) }.keys }
+            val (count, bytes) = withContext(Dispatchers.IO) { store.usage() }
+            missing.clear()
+            gone.forEach { missing[it] = true }
+            usage = Usage(
+                appImages = count,
+                appBytes = bytes,
+                galleryOnly = posts.count { files[it.id] == null && isInGallery(it.id) },
+                missing = posts.count { files[it.id] == null && !isInGallery(it.id) },
+            )
         }
     }
 
-    fun file(id: Long): File? = files[id]
+    /** Reads again where the image of [id] lives. */
+    private fun reload(id: Long) {
+        val img = store.image(id)
+        val ref = store.ref(id)
+        if (img != null) files[id] = img else files.remove(id)
+        if (ref != null) inGallery[id] = ref else inGallery.remove(id)
+        missing.remove(id)
+    }
+
+    /** "Save to gallery" for an already saved post. The app copy is dropped once the gallery has it. */
+    fun saveToGallery(p: Post) {
+        if (files[p.id] == null) {
+            // nothing left inside the app to copy: download it again, straight to the gallery
+            forceGallery.add(p.id)
+            val added = enqueue(p) { ok -> if (ok && isInGallery(p.id)) popup("Saved to gallery") else toast("Couldn't save to gallery") }
+            if (!added) popup("Already in downloads")
+            return
+        }
+        scope.launch {
+            val ok = fileLock.withLock { withContext(Dispatchers.IO) { store.moveToGallery(p.id) } }
+            reload(p.id)
+            refresh()
+            if (ok) popup("Saved to gallery") else toast("Couldn't save to gallery")
+        }
+    }
+
+    /** Removes app copies that the gallery already has, and leftovers of unfinished downloads. */
+    fun cleanUp() {
+        if (cleaning) return
+        cleaning = true
+        scope.launch {
+            try {
+                val result = fileLock.withLock {
+                    val busy = Downloads.tasks.map { it.post.id }.toSet()
+                    withContext(Dispatchers.IO) { store.cleanUp(busy) }
+                }
+                posts.forEach { reload(it.id) }
+                refresh()
+                popup(
+                    if (result.removed == 0) "Nothing to clean up"
+                    else "Removed ${result.removed} files, freed ${formatBytes(result.freed)}"
+                )
+            } finally {
+                cleaning = false
+            }
+        }
+    }
 
     fun toast(msg: String) = Toast.makeText(app, msg, Toast.LENGTH_SHORT).show()
 
     fun save(p: Post) {
-        if (files.containsKey(p.id)) { popup("Already downloaded"); return }
+        if (isSaved(p.id)) { popup("Already downloaded"); return }
         if (url(p) == null) { toast("No file link for this post"); return }
         val added = enqueue(p) { ok ->
             if (ok) {
@@ -75,9 +158,9 @@ object Library {
 
     /** Queues the ones not saved yet, with a single popup when the last of them is finished. */
     fun saveAll(list: List<Post>) {
-        val todo = list.filter { !files.containsKey(it.id) && Downloads.task(it.id) == null }
+        val todo = list.filter { !isSaved(it.id) && Downloads.task(it.id) == null }
         if (todo.isEmpty()) {
-            popup(if (list.all { files.containsKey(it.id) }) "Already downloaded" else "Already in downloads")
+            popup(if (list.all { isSaved(it.id) }) "Already downloaded" else "Already in downloads")
             return
         }
         val skipped = list.size - todo.size
@@ -102,51 +185,47 @@ object Library {
 
     private fun url(p: Post) = p.fileUrl ?: p.largeUrl
 
+    private fun isSaved(id: Long) = posts.any { it.id == id }
+
     /** Downloads one post; run by the queue. */
     private suspend fun fetch(p: Post, onProgress: (Long, Long) -> Unit): Boolean {
         val url = url(p)
         val ext = p.ext.ifBlank { "jpg" }
-        val img = File(dir, "${p.id}.$ext")
+        val part = store.part(p.id)
+        val toGallery = forceGallery.remove(p.id) || AppSettings.galleryCopy
         try {
             if (url == null) return false
-            DanbooruApi.download(url, img, if (url == p.fileUrl) p.fileSize else 0, onProgress)
-            File(dir, "${p.id}.json").writeText(json.encodeToString(p))
-            if (AppSettings.galleryCopy) withContext(Dispatchers.IO) { runCatching { exportToGallery(img, "post-${p.id}.$ext", ext) } }
-            files[p.id] = img
-            posts.add(0, p)
+            DanbooruApi.download(url, part, if (url == p.fileUrl) p.fileSize else 0, onProgress)
+            fileLock.withLock {
+                withContext(Dispatchers.IO) {
+                    val img = File(dir, "${p.id}.$ext")
+                    img.delete()
+                    check(part.renameTo(img))
+                    store.meta(p.id).writeText(json.encodeToString(p))
+                    // stays inside the app if the gallery copy fails
+                    if (toGallery) store.moveToGallery(p.id)
+                }
+            }
+            reload(p.id)
+            if (!isSaved(p.id)) posts.add(0, p)
+            refresh()
             return true
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            img.delete()
+            part.delete()
             return false
         }
     }
 
+    /** Removes the post from Saved. A copy in the gallery is left alone. */
     fun delete(p: Post) {
-        files.remove(p.id)?.delete()
-        File(dir, "${p.id}.json").delete()
+        store.delete(p.id)
+        files.remove(p.id)
+        inGallery.remove(p.id)
+        missing.remove(p.id)
         posts.removeAll { it.id == p.id }
+        refresh()
         Interests.likesChanged()
-    }
-
-    private fun exportToGallery(file: File, name: String, ext: String) {
-        val mime = when (ext.lowercase()) {
-            "png" -> "image/png"; "gif" -> "image/gif"; "webp" -> "image/webp"; "avif" -> "image/avif"
-            else -> "image/jpeg"
-        }
-        if (Build.VERSION.SDK_INT >= 29) {
-            val v = ContentValues().apply {
-                put(MediaStore.Images.Media.DISPLAY_NAME, name)
-                put(MediaStore.Images.Media.MIME_TYPE, mime)
-                put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Danbooru")
-            }
-            val uri = app.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v) ?: return
-            app.contentResolver.openOutputStream(uri)?.use { out -> file.inputStream().use { it.copyTo(out) } }
-        } else {
-            val d = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "Danbooru")
-            d.mkdirs()
-            file.copyTo(File(d, name), overwrite = true)
-        }
     }
 }

@@ -1,5 +1,6 @@
 package com.rs118.danbooru.ui
 
+import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.runtime.LaunchedEffect
@@ -107,6 +108,7 @@ fun PostSheet(
     }
     val total = groups.sumOf { it.tags.size }
     LaunchedEffect(post.id, Session.loggedIn) { Favorites.check(post.id) }
+    LaunchedEffect(post.id) { Library.refresh() }   // the gallery copy may have been deleted
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -154,6 +156,11 @@ fun PostSheet(
             }
             SheetRow(Icons.Outlined.Share, "Share") { Actions.share(ctx, post); onDismiss() }
             if (Library.posts.any { it.id == post.id }) {
+                if (Library.isInGallery(post.id)) {
+                    InfoRow(Icons.Filled.Check, "Already in gallery")
+                } else {
+                    SheetRow(Icons.Outlined.PhotoLibrary, "Save to gallery") { Library.saveToGallery(post); onDismiss() }
+                }
                 SheetRow(Icons.Outlined.Delete, "Remove from saved") { Library.delete(post); onDismiss() }
             } else {
                 SheetRow(Icons.Outlined.Download, "Download image") { Actions.download(ctx, post); onDismiss() }
@@ -185,6 +192,15 @@ fun PostSheet(
                 }
             }
         }
+    }
+}
+
+/** A menu line that only tells something; it can't be tapped. */
+@Composable
+private fun InfoRow(icon: ImageVector, label: String) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, Modifier.size(24.dp), tint = Muted)
+        Text(label, Modifier.padding(start = 20.dp), fontSize = 18.sp, color = Muted)
     }
 }
 
