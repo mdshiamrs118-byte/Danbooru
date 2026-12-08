@@ -140,9 +140,10 @@ fun PostSheet(
                 else if (Interests.seeMore(post).isEmpty()) Library.toast("Nothing to learn from this post")
             }
             SheetRow(Icons.Outlined.Share, "Share") { Actions.share(ctx, post); onDismiss() }
-            SheetRow(Icons.Outlined.Download, "Download image") { Actions.download(ctx, post); onDismiss() }
             if (Library.posts.any { it.id == post.id }) {
                 SheetRow(Icons.Outlined.Delete, "Remove from saved") { Library.delete(post); onDismiss() }
+            } else {
+                SheetRow(Icons.Outlined.Download, "Download image") { Actions.download(ctx, post); onDismiss() }
             }
             SheetRow(Icons.Outlined.Link, "Copy link") { Actions.copyLink(ctx, post); onDismiss() }
             SheetRow(Icons.Outlined.OpenInBrowser, "Open in browser") { Actions.openInBrowser(ctx, post); onDismiss() }
