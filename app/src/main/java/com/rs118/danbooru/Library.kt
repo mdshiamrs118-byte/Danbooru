@@ -75,6 +75,10 @@ object Library {
     /** What to show for a saved post: the app copy, else the gallery copy, else null (load it online). */
     fun local(id: Long): Any? = files[id] ?: inGallery[id]?.takeIf { missing[id] != true }?.let { Uri.parse(it) }
 
+    /** The still picture to show for [p] in lists and pages (a video's file can't be shown as one). */
+    fun picture(p: Post, online: String?): Any? =
+        if (p.isVideo) store.thumb(p.id).takeIf { it.exists() } ?: p.gridUrl else local(p.id) ?: online
+
     fun isInGallery(id: Long): Boolean = inGallery[id] != null && missing[id] != true
 
     /** Re-checks which gallery pictures still exist and how much space the app copies use. */
@@ -150,7 +154,7 @@ object Library {
         val added = enqueue(p) { ok ->
             if (ok) {
                 Interests.likesChanged()
-                popup("Image downloaded!")
+                popup(if (p.isVideo) "Video downloaded!" else "Image downloaded!")
             } else toast("Download failed")
         }
         if (!added) popup("Already in downloads")
@@ -183,19 +187,28 @@ object Library {
     private fun enqueue(p: Post, finished: (Boolean) -> Unit) =
         Downloads.add(p, if (p.fileUrl != null) p.fileSize else 0, finished)
 
-    private fun url(p: Post) = p.fileUrl ?: p.largeUrl
+    private fun url(p: Post) = p.downloadUrl
 
     private fun isSaved(id: Long) = posts.any { it.id == id }
 
     /** Downloads one post; run by the queue. */
     private suspend fun fetch(p: Post, onProgress: (Long, Long) -> Unit): Boolean {
         val url = url(p)
-        val ext = p.ext.ifBlank { "jpg" }
+        val ext = p.downloadExt
         val part = store.part(p.id)
         val toGallery = forceGallery.remove(p.id) || AppSettings.galleryCopy
         try {
             if (url == null) return false
             DanbooruApi.download(url, part, if (url == p.fileUrl) p.fileSize else 0, onProgress)
+            if (p.isVideo) p.gridUrl?.let { still ->
+                try {
+                    DanbooruApi.download(still, store.thumb(p.id))
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    store.thumb(p.id).delete()     // the video is still saved
+                }
+            }
             fileLock.withLock {
                 withContext(Dispatchers.IO) {
                     val img = File(dir, "${p.id}.$ext")

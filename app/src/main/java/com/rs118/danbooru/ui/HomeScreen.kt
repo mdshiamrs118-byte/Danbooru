@@ -1,5 +1,7 @@
 package com.rs118.danbooru.ui
 
+import androidx.compose.material.icons.filled.PlayArrow
+import com.rs118.danbooru.isVideo
 import com.rs118.danbooru.Themes
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -291,12 +293,19 @@ fun PinCard(post: Post, onOpen: (Post) -> Unit, onMore: (Post) -> Unit) {
     ) {
         Box {
             AsyncImage(
-                model = ImageRequest.Builder(ctx).data(Library.local(post.id) ?: post.gridUrl).crossfade(true).build(),
+                model = ImageRequest.Builder(ctx).data(Library.picture(post, post.gridUrl)).crossfade(true).build(),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxWidth().aspectRatio(post.ratio).downloadRing(post.id, corner)
                     .clip(RoundedCornerShape(corner)).background(PinGray),
             )
+            if (post.isVideo) {
+                Box(
+                    Modifier.align(Alignment.BottomStart).padding(8.dp).size(28.dp).clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.6f)),
+                    Alignment.Center,
+                ) { Icon(Icons.Filled.PlayArrow, "Video", Modifier.size(18.dp), tint = Color.White) }
+            }
             if (selecting) {
                 if (selected) {
                     Box(

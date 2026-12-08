@@ -43,6 +43,31 @@ data class Post(
 )
 
 private val imageExts = setOf("jpg", "jpeg", "png", "gif", "webp", "avif")
+private val videoExts = setOf("mp4", "webm")
+
+private fun String.fileExt() = substringBefore('?').substringAfterLast('.', "").lowercase()
+
+/** Where to play it from. Animated "ugoira" posts are a zip, so their video sample is used. */
+val Post.videoUrl: String?
+    get() = when {
+        ext.lowercase() in videoExts -> fileUrl ?: largeUrl
+        ext.lowercase() == "zip" -> largeUrl?.takeIf { it.fileExt() in videoExts }
+        else -> null
+    }
+
+val Post.isVideo: Boolean get() = videoUrl != null
+
+/** What a download fetches, and the file type it ends up as. */
+val Post.downloadUrl: String? get() = if (isVideo) videoUrl else fileUrl ?: largeUrl
+val Post.downloadExt: String
+    get() = if (isVideo) downloadUrl.orEmpty().fileExt().ifBlank { "mp4" } else ext.ifBlank { "jpg" }
+
+/** 0:07, 12:30, 1:02:05 */
+fun formatTime(ms: Long): String {
+    val s = ms.coerceAtLeast(0) / 1000
+    val mmss = "${s / 60 % 60}".padStart(if (s >= 3600) 2 else 1, '0') + ":" + "${s % 60}".padStart(2, '0')
+    return if (s >= 3600) "${s / 3600}:$mmss" else mmss
+}
 
 /** Best thumbnail for the grid: 720px variant, then 360px, then the large file. */
 val Post.gridUrl: String?
@@ -50,12 +75,13 @@ val Post.gridUrl: String?
         val v = media?.variants.orEmpty()
         return v.firstOrNull { it.type == "720x720" }?.url
             ?: v.firstOrNull { it.type == "360x360" }?.url
-            ?: largeUrl ?: previewUrl
+            // a video's large file is the video itself, which can't be shown as a picture
+            ?: if (isVideo) previewUrl else largeUrl ?: previewUrl
     }
 
-val Post.detailUrl: String? get() = largeUrl ?: fileUrl ?: gridUrl
+val Post.detailUrl: String? get() = if (isVideo) gridUrl else largeUrl ?: fileUrl ?: gridUrl
 
-val Post.usable: Boolean get() = ext in imageExts && gridUrl != null
+val Post.usable: Boolean get() = (ext in imageExts || isVideo) && gridUrl != null
 
 val Post.ratio: Float get() = (width.toFloat() / height.coerceAtLeast(1)).coerceIn(0.4f, 2.5f)
 

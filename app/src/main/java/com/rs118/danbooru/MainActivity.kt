@@ -1,5 +1,6 @@
 package com.rs118.danbooru
 
+import com.rs118.danbooru.ui.Playback
 import com.rs118.danbooru.ui.ThemeScreen
 import com.rs118.danbooru.ui.AppBackground
 import com.rs118.danbooru.ui.DownloadsScreen
@@ -137,6 +138,8 @@ fun App() {
 
     // a selection belongs to the screen and feed it was made on
     LaunchedEffect(tab, page, stack.lastOrNull()?.post?.id, vm.feedVersion) { Selection.clear() }
+
+    LaunchedEffect(slide != null) { Playback.covered = slide != null }   // pause a video behind the slideshow
 
     Box(Modifier.fillMaxSize().background(AppBackground)) {
         // lowest priority: screens drawn on top have their own Back handling

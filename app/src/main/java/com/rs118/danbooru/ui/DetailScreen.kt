@@ -1,5 +1,6 @@
 package com.rs118.danbooru.ui
 
+import com.rs118.danbooru.isVideo
 import com.rs118.danbooru.Themes
 import com.rs118.danbooru.Downloads
 import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
@@ -108,6 +109,12 @@ fun DetailScreen(
         val fav = Favorites.isFavorite(post.id)
         LaunchedEffect(post.id, Session.loggedIn) { Favorites.check(post.id) }
 
+        val player = if (post.isVideo) rememberVideoPlayer(post) else null
+        var fullscreen by remember { mutableStateOf(false) }
+        // scrolled down to "More to explore": don't keep playing out of sight
+        val scrolledPast by remember(gridState) { derivedStateOf { gridState.firstVisibleItemIndex > 0 } }
+        LaunchedEffect(scrolledPast) { if (scrolledPast) player?.pause() }
+
         val toTop = rememberToTop(gridState)
         val nearEnd by remember(gridState) {
             derivedStateOf {
@@ -129,11 +136,8 @@ fun DetailScreen(
             ) {
                 item(span = StaggeredGridItemSpan.FullLine) {
                     Column(Modifier.fillMaxWidth()) {
-                        AsyncImage(
-                            model = Library.local(post.id) ?: post.detailUrl,
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxWidth().aspectRatio(post.ratio)
+                        // swipe sideways for the previous or next post
+                        val media = Modifier.fillMaxWidth().aspectRatio(post.ratio)
                                 .graphicsLayer { translationX = dx.value }
                                 .downloadRing(post.id, 28.dp)
                                 .clip(RoundedCornerShape(28.dp)).background(PinGray)
@@ -153,8 +157,18 @@ fun DetailScreen(
                                         },
                                     )
                                 }
-                                .clickable { zoom = true },
-                        )
+                        if (player == null) {
+                            AsyncImage(
+                                model = Library.local(post.id) ?: post.detailUrl,
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = media.clickable { zoom = true },
+                            )
+                        } else if (!fullscreen) {
+                            VideoView(player, post, fullscreen = false, onToggleFullscreen = { fullscreen = true }, modifier = media)
+                        } else {
+                            Box(media)
+                        }
                         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                             IconButton(onClick = { Favorites.toggle(post) }) {
                                 Icon(
@@ -196,6 +210,11 @@ fun DetailScreen(
                     .background(PinGray.copy(alpha = 0.9f)).clickable(onClick = onBack),
                 Alignment.Center,
             ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+
+            if (player != null && fullscreen) {
+                BackHandler { fullscreen = false }
+                FullscreenVideo(player, post, onExit = { fullscreen = false })
+            }
 
             if (zoom) {
                 BackHandler { zoom = false }

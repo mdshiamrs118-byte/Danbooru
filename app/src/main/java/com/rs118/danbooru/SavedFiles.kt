@@ -20,12 +20,14 @@ interface Gallery {
  * An app copy is only ever deleted after an identical gallery copy has been read back.
  */
 class SavedFiles(private val dir: File, private val gallery: Gallery) {
-    private val otherTypes = setOf("json", "gallery", "part")
+    private val otherTypes = setOf("json", "gallery", "part", "thumb")
     // looked up by name, so opening the app does not list the folder once per saved image
-    private val imageTypes = listOf("jpg", "png", "gif", "webp", "jpeg", "avif", "bmp", "JPG", "PNG")
+    private val imageTypes = listOf("jpg", "png", "gif", "webp", "jpeg", "avif", "bmp", "JPG", "PNG", "mp4", "webm")
 
     fun meta(id: Long) = File(dir, "$id.json")
     fun part(id: Long) = File(dir, "$id.part")
+    /** Still picture of a saved video, so it can be seen offline. */
+    fun thumb(id: Long) = File(dir, "$id.thumb")
     private fun record(id: Long) = File(dir, "$id.gallery")
 
     /** The copy inside the app, if there is one. */
@@ -106,7 +108,7 @@ class SavedFiles(private val dir: File, private val gallery: Gallery) {
             when {
                 // unfinished download, or a file that no saved post points to
                 f.extension == "part" || !meta(id).exists() -> if (f.delete()) { removed++; freed += size }
-                f.extension == "gallery" -> {}
+                f.extension == "gallery" || f.extension == "thumb" -> {}
                 else -> {
                     val ref = findCopy(id, f)
                     if (ref != null) { useGalleryCopy(id, f, ref); removed++; freed += size } else kept++
@@ -129,5 +131,6 @@ class SavedFiles(private val dir: File, private val gallery: Gallery) {
         record(id).delete()
         meta(id).delete()
         part(id).delete()
+        thumb(id).delete()
     }
 }

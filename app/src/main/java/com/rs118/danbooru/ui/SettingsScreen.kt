@@ -78,7 +78,7 @@ fun SettingsScreen(history: HistoryStore, onBack: () -> Unit, onRecommendations:
             SwitchRow("Loop", "Start again from the first image at the end", AppSettings.slideLoop) { AppSettings.changeSlideLoop(it) }
 
             Header("Downloads")
-            SwitchRow("Copy to gallery", "Keep new downloads in Pictures/Danbooru instead of inside the app", AppSettings.galleryCopy) {
+            SwitchRow("Copy to gallery", "Keep new downloads in Pictures/Danbooru (videos: Movies/Danbooru) instead of inside the app", AppSettings.galleryCopy) {
                 AppSettings.changeGalleryCopy(it)
             }
             DownloadLimit()

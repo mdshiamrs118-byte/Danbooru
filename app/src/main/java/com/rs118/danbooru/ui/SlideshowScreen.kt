@@ -77,7 +77,7 @@ fun SlideshowScreen(list: List<Post>, start: Int, more: () -> Unit, onClose: () 
         if (index >= list.size - 4) more()
         // warm up the next image so the switch is instant
         list.getOrNull(index + 1)?.let {
-            ctx.imageLoader.enqueue(ImageRequest.Builder(ctx).data(Library.local(it.id) ?: it.detailUrl).size(2400).build())
+            ctx.imageLoader.enqueue(ImageRequest.Builder(ctx).data(Library.picture(it, it.detailUrl)).size(2400).build())
         }
         progress.snapTo(0f)
         if (playing) {
@@ -102,7 +102,7 @@ fun SlideshowScreen(list: List<Post>, start: Int, more: () -> Unit, onClose: () 
     ) {
         if (post != null) {
             AsyncImage(
-                model = ImageRequest.Builder(ctx).data(Library.local(post.id) ?: post.detailUrl).size(2400).crossfade(true).build(),
+                model = ImageRequest.Builder(ctx).data(Library.picture(post, post.detailUrl)).size(2400).crossfade(true).build(),
                 contentDescription = null,
                 contentScale = ContentScale.Fit,
                 modifier = Modifier.fillMaxSize(),
