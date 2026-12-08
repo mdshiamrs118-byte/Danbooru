@@ -1,0 +1,333 @@
+package com.rs118.danbooru.ui
+
+import com.rs118.danbooru.Themes
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.border
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import com.rs118.danbooru.Selection
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.windowInsetsTopHeight
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
+import androidx.compose.foundation.lazy.staggeredgrid.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import androidx.compose.foundation.Image
+import androidx.compose.ui.res.painterResource
+import com.rs118.danbooru.R
+import androidx.compose.foundation.layout.height
+import com.rs118.danbooru.AppSettings
+import com.rs118.danbooru.FeedViewModel
+import com.rs118.danbooru.Interests
+import com.rs118.danbooru.Library
+import com.rs118.danbooru.Post
+import com.rs118.danbooru.gridUrl
+import com.rs118.danbooru.ratio
+import com.rs118.danbooru.title
+
+/** kind: 0 = All, 1 = For You, 2 = a tag */
+private data class Chip(val label: String, val kind: Int, val tag: String)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun HomeScreen(
+    vm: FeedViewModel,
+    state: LazyStaggeredGridState,
+    barsVisible: Boolean,
+    onBarsVisible: (Boolean) -> Unit,
+    onOpen: (Post) -> Unit,
+    onMore: (Post) -> Unit,
+    onSeeAllTags: () -> Unit,
+) {
+    val nearEnd by remember {
+        derivedStateOf {
+            val info = state.layoutInfo
+            val last = info.visibleItemsInfo.lastOrNull()?.index ?: 0
+            info.totalItemsCount > 0 && last >= info.totalItemsCount - 8
+        }
+    }
+    val atTop by remember {
+        derivedStateOf { state.firstVisibleItemIndex == 0 && state.firstVisibleItemScrollOffset == 0 }
+    }
+    val toTop = rememberToTop(state)
+    LaunchedEffect(nearEnd, vm.posts.size) { if (nearEnd && AppSettings.endless) vm.loadMore() }
+    LaunchedEffect(atTop) { if (atTop) onBarsVisible(true) }
+
+    // finger moves up (feed goes forward) -> hide the bars; finger moves down -> show them again
+    val connection = remember {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (available.y < -6f) onBarsVisible(false)
+                else if (available.y > 6f) onBarsVisible(true)
+                return Offset.Zero
+            }
+        }
+    }
+
+    val chips = buildList {
+        add(Chip("All", 0, ""))
+        add(Chip("For You", 1, ""))
+        Interests.chipTags().forEach { add(Chip(it.replace('_', ' '), 2, it)) }
+        if (AppSettings.exploreChips) Interests.explore.forEach { t ->
+            if (none { c -> c.tag == t }) add(Chip(t.replace('_', ' '), 2, t))
+        }
+    }
+
+    Box(Modifier.fillMaxSize().nestedScroll(connection)) {
+        Column(Modifier.fillMaxSize()) {
+            AnimatedVisibility(
+                visible = barsVisible,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut(),
+            ) {
+                // the top bar owns the status bar area while it is shown; once it hides, the feed uses that area too
+                Column(Modifier.background(AppBackground).statusBarsPadding()) {
+                    Header()
+                    ChipRow(
+                        chips = chips,
+                        isSelected = { c ->
+                            when (c.kind) {
+                                0 -> !vm.forYou && vm.tags.isEmpty()
+                                1 -> vm.forYou
+                                else -> !vm.forYou && vm.tags == c.tag
+                            }
+                        },
+                        onSelect = { c ->
+                            when (c.kind) {
+                                0 -> vm.search("", learn = false)
+                                1 -> vm.showForYou()
+                                else -> vm.search(c.tag, learn = false)
+                            }
+                        },
+                        onSeeAll = onSeeAllTags,
+                    )
+                }
+            }
+            PullToRefreshBox(
+                isRefreshing = vm.refreshing,
+                onRefresh = vm::refresh,
+                modifier = Modifier.weight(1f),
+            ) {
+                LazyVerticalStaggeredGrid(
+                    columns = StaggeredGridCells.Fixed(AppSettings.columns),
+                    state = state,
+                    contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 6.dp, bottom = 110.dp),
+                    horizontalArrangement = Arrangement.spacedBy(Themes.current.gap.dp),
+                    verticalItemSpacing = Themes.current.gap.dp,
+                    modifier = Modifier.fillMaxSize().nestedScroll(toTop.connection),
+                ) {
+                    if (vm.forYou && Interests.visible().none { it.enabled }) {
+                        item(span = StaggeredGridItemSpan.FullLine) {
+                            Text(
+                                "Nothing learned yet, so this shows popular images. Favorite or download images, search, or add tags in Settings > Recommendations to shape it.",
+                                Modifier.padding(12.dp), color = Muted, fontSize = 14.sp,
+                            )
+                        }
+                    }
+                    items(vm.posts, key = { it.id }) { PinCard(it, onOpen, onMore) }
+                    if (vm.tags.startsWith("id:") && vm.posts.isEmpty() && !vm.loading && vm.error == null) {
+                        item(span = StaggeredGridItemSpan.FullLine) {
+                            Text(
+                                "Nothing to show for this ID. The post may not exist, may not be an image, or its rating is turned off in Settings.",
+                                Modifier.padding(24.dp), color = Muted,
+                            )
+                        }
+                    }
+                    if (!AppSettings.endless && !vm.endReached && !vm.loading && vm.posts.isNotEmpty()) {
+                        item(span = StaggeredGridItemSpan.FullLine) {
+                            Box(Modifier.fillMaxWidth().padding(8.dp), Alignment.Center) {
+                                TextButton(onClick = vm::loadMore) { Text("Load more") }
+                            }
+                        }
+                    }
+                    vm.error?.let { msg ->
+                        item(span = StaggeredGridItemSpan.FullLine) {
+                            Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(msg, color = Muted)
+                                TextButton(onClick = { vm.loadMore().also { if (vm.posts.isEmpty()) vm.refresh() } }) { Text("Retry") }
+                            }
+                        }
+                    }
+                    if (vm.loading && !vm.refreshing) {
+                        item(span = StaggeredGridItemSpan.FullLine) {
+                            Box(Modifier.fillMaxWidth().padding(16.dp), Alignment.Center) {
+                                CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 3.dp)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // sits above the bottom buttons
+        ToTopButton(toTop, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 96.dp))
+        // keeps the clock and battery readable while the feed runs under the status bar
+        if (!barsVisible) {
+            Box(
+                Modifier.align(Alignment.TopStart).fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars)
+                    .background(Brush.verticalGradient(listOf(AppBackground.copy(alpha = 0.7f), Color.Transparent)))
+            )
+        }
+    }
+}
+
+@Composable
+private fun Header() {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Image(painterResource(R.drawable.ic_logo), contentDescription = "Danbooru", modifier = Modifier.height(28.dp))
+        Text("Danbooru", Modifier.padding(start = 8.dp), fontSize = 24.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun ChipRow(chips: List<Chip>, isSelected: (Chip) -> Boolean, onSelect: (Chip) -> Unit, onSeeAll: () -> Unit) {
+    LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(chips, key = { "${it.kind}:${it.tag}" }) { chip ->
+            val on = isSelected(chip)
+            Column(
+                Modifier.clip(RoundedCornerShape(8.dp)).clickable { onSelect(chip) }.padding(horizontal = 8.dp, vertical = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(chip.label, fontSize = 17.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal)
+                Box(Modifier.padding(top = 4.dp).size(width = 24.dp, height = 2.dp).background(if (on) TextColor else Color.Transparent))
+            }
+        }
+        // last item: opens the full Tags page
+        item(key = "see_all") {
+            Column(
+                Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onSeeAll).padding(horizontal = 8.dp, vertical = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("See All", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = PinRed)
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(20.dp), tint = PinRed)
+                }
+                Box(Modifier.padding(top = 4.dp).size(width = 24.dp, height = 2.dp))
+            }
+        }
+    }
+}
+
+/** An image in a grid. Long-press starts selecting; while selecting, a tap adds or removes. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun PinCard(post: Post, onOpen: (Post) -> Unit, onMore: (Post) -> Unit) {
+    val ctx = LocalContext.current
+    val haptics = LocalHapticFeedback.current
+    val selecting = Selection.active
+    val selected = Selection.has(post.id)
+    val corner = Themes.current.radius.dp
+    val scale by animateFloatAsState(if (selected) 0.93f else 1f, label = "selected")
+    Column(
+        Modifier.graphicsLayer { scaleX = scale; scaleY = scale }
+            .combinedClickable(
+                onClick = { if (selecting) Selection.toggle(post) else onOpen(post) },
+                onLongClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    if (!Selection.has(post.id)) Selection.toggle(post)
+                },
+            )
+    ) {
+        Box {
+            AsyncImage(
+                model = ImageRequest.Builder(ctx).data(Library.file(post.id) ?: post.gridUrl).crossfade(true).build(),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxWidth().aspectRatio(post.ratio).downloadRing(post.id, corner)
+                    .clip(RoundedCornerShape(corner)).background(PinGray),
+            )
+            if (selecting) {
+                if (selected) {
+                    Box(
+                        Modifier.matchParentSize().clip(RoundedCornerShape(corner))
+                            .background(Color.Black.copy(alpha = 0.25f))
+                            .border(3.dp, PinRed, RoundedCornerShape(corner))
+                    )
+                }
+                Box(
+                    Modifier.align(Alignment.TopEnd).padding(8.dp).size(26.dp).clip(CircleShape)
+                        .background(if (selected) PinRed else Color.Black.copy(alpha = 0.35f))
+                        .border(2.dp, Color.White, CircleShape),
+                    Alignment.Center,
+                ) {
+                    if (selected) Icon(Icons.Filled.Check, "Selected", Modifier.size(16.dp), tint = Color.White)
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (Themes.current.titles) post.title else "", Modifier.weight(1f),
+                fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            // hidden but keeps its space while selecting, so the grid does not jump
+            IconButton(
+                onClick = { onMore(post) },
+                enabled = !selecting,
+                modifier = Modifier.size(32.dp).alpha(if (selecting) 0f else 1f),
+            ) {
+                Icon(Icons.Filled.MoreHoriz, contentDescription = "More", modifier = Modifier.size(20.dp))
+            }
+        }
+    }
+}

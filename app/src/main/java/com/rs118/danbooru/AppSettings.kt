@@ -1,0 +1,95 @@
+package com.rs118.danbooru
+
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+
+/** All app settings, saved on the phone. */
+object AppSettings {
+    private lateinit var prefs: SharedPreferences
+
+    var columns by mutableIntStateOf(2)          // grid columns (1-4)
+        private set
+    var endless by mutableStateOf(true)          // endless scrolling on the home feed
+        private set
+    var ratings by mutableStateOf("gsqe")        // ratings to show: g s q e
+        private set
+    var slideSeconds by mutableIntStateOf(5)     // seconds per slideshow image
+        private set
+    var slideLoop by mutableStateOf(true)        // restart the slideshow at the end
+        private set
+    var galleryCopy by mutableStateOf(true)      // also copy downloads to the phone gallery
+        private set
+    var learn by mutableStateOf(true)            // learn recommendation tags from favorites, downloads, searches
+        private set
+    var useSaved by mutableStateOf(true)         // saved images shape For You
+        private set
+    var useFavorites by mutableStateOf(true)     // favorites shape For You
+        private set
+    var useSearch by mutableStateOf(true)        // searches shape For You (at least one of the three stays on)
+        private set
+    var exploreChips by mutableStateOf(true)     // show a few random "explore" tags in the top bar
+        private set
+
+    var maxDownloads by mutableIntStateOf(3)     // images downloading at the same time (1-6)
+        private set
+    var tagColumns by mutableIntStateOf(1)       // Tags page columns (1-4)
+        private set
+    var tagEndless by mutableStateOf(true)       // endless scrolling on the Tags page
+        private set
+
+    fun init(ctx: Context) {
+        if (::prefs.isInitialized) return
+        prefs = ctx.applicationContext.getSharedPreferences("danbooru", Context.MODE_PRIVATE)
+        columns = prefs.getInt("columns", 2).coerceIn(1, 4)
+        endless = prefs.getBoolean("endless", true)
+        ratings = prefs.getString("ratings", "gsqe").orEmpty().ifEmpty { "gsqe" }
+        slideSeconds = prefs.getInt("slide_seconds", 5)
+        slideLoop = prefs.getBoolean("slide_loop", true)
+        galleryCopy = prefs.getBoolean("gallery_copy", true)
+        learn = prefs.getBoolean("learn", true)
+        exploreChips = prefs.getBoolean("explore_chips", true)
+        useSaved = prefs.getBoolean("use_saved", true)
+        useFavorites = prefs.getBoolean("use_favorites", true)
+        useSearch = prefs.getBoolean("use_search", true)
+        if (!useSaved && !useFavorites && !useSearch) useSaved = true
+        maxDownloads = prefs.getInt("max_downloads", 3).coerceIn(1, 6)
+        tagColumns = prefs.getInt("tag_columns", 1).coerceIn(1, 4)
+        tagEndless = prefs.getBoolean("tag_endless", true)
+    }
+
+    fun allows(rating: String) = rating in ratings
+
+    fun changeColumns(v: Int) { columns = v; prefs.edit().putInt("columns", v).apply() }
+    fun changeMaxDownloads(v: Int) { maxDownloads = v.coerceIn(1, 6); prefs.edit().putInt("max_downloads", maxDownloads).apply() }
+    fun changeTagColumns(v: Int) { tagColumns = v; prefs.edit().putInt("tag_columns", v).apply() }
+    fun changeTagEndless(v: Boolean) { tagEndless = v; prefs.edit().putBoolean("tag_endless", v).apply() }
+    fun changeEndless(v: Boolean) { endless = v; prefs.edit().putBoolean("endless", v).apply() }
+    fun changeSlideSeconds(v: Int) { slideSeconds = v; prefs.edit().putInt("slide_seconds", v).apply() }
+    fun changeSlideLoop(v: Boolean) { slideLoop = v; prefs.edit().putBoolean("slide_loop", v).apply() }
+    fun changeLearn(v: Boolean) { learn = v; prefs.edit().putBoolean("learn", v).apply() }
+    /** Turning off the only active source switches on the next one: Saved → Favorite → Search → Saved. */
+    fun changeUseSaved(v: Boolean) = setSources(v, useFavorites || (!v && !useSearch), useSearch)
+    fun changeUseFavorites(v: Boolean) = setSources(useSaved, v, useSearch || (!v && !useSaved))
+    fun changeUseSearch(v: Boolean) = setSources(useSaved || (!v && !useFavorites), useFavorites, v)
+    private fun setSources(saved: Boolean, favorites: Boolean, search: Boolean) {
+        useSaved = saved
+        useFavorites = favorites
+        useSearch = search
+        prefs.edit().putBoolean("use_saved", saved).putBoolean("use_favorites", favorites)
+            .putBoolean("use_search", search).apply()
+    }
+    fun changeExploreChips(v: Boolean) { exploreChips = v; prefs.edit().putBoolean("explore_chips", v).apply() }
+    fun changeGalleryCopy(v: Boolean) { galleryCopy = v; prefs.edit().putBoolean("gallery_copy", v).apply() }
+
+    /** Turns one rating on/off. At least one rating always stays on. */
+    fun toggleRating(r: String) {
+        val n = if (r in ratings) ratings.replace(r, "") else ratings + r
+        if (n.isEmpty()) return
+        ratings = n
+        prefs.edit().putString("ratings", n).apply()
+    }
+}

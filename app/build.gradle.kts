@@ -6,15 +6,14 @@ plugins {
 }
 
 android {
-    namespace = "com.example.danbooru"
+    namespace = "com.rs118.danbooru"
     compileSdk = 34
     defaultConfig {
-        applicationId = "com.example.danbooru"
+        applicationId = "com.rs118.danbooru"
         minSdk = 26
         targetSdk = 34
         // grows with every GitHub build so each APK installs over the previous one
-        // offset so this build always counts as newer than the installed one
-        versionCode = 100000 + (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1)
+        versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
         versionName = "0.1"
     }
     signingConfigs {
