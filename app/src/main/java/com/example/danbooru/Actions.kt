@@ -17,6 +17,14 @@ object Actions {
         ctx.startActivity(Intent.createChooser(i, null))
     }
 
+    fun shareAll(ctx: Context, posts: List<Post>) {
+        val i = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, posts.joinToString("\n") { postUrl(it) })
+        }
+        ctx.startActivity(Intent.createChooser(i, null))
+    }
+
     fun copyLink(ctx: Context, p: Post) {
         val cm = ctx.getSystemService(ClipboardManager::class.java)
         cm.setPrimaryClip(ClipData.newPlainText("link", postUrl(p)))

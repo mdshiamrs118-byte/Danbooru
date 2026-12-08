@@ -1,5 +1,15 @@
 package com.example.danbooru.ui
 
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.border
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import com.example.danbooru.Selection
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -254,19 +264,58 @@ private fun ChipRow(chips: List<Chip>, isSelected: (Chip) -> Boolean, onSelect: 
     }
 }
 
+/** An image in a grid. Long-press starts selecting; while selecting, a tap adds or removes. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun PinCard(post: Post, onOpen: (Post) -> Unit, onMore: (Post) -> Unit) {
     val ctx = LocalContext.current
-    Column(Modifier.clickable { onOpen(post) }) {
-        AsyncImage(
-            model = ImageRequest.Builder(ctx).data(Library.file(post.id) ?: post.gridUrl).crossfade(true).build(),
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxWidth().aspectRatio(post.ratio).clip(RoundedCornerShape(16.dp)).background(PinGray),
-        )
+    val haptics = LocalHapticFeedback.current
+    val selecting = Selection.active
+    val selected = Selection.has(post.id)
+    val scale by animateFloatAsState(if (selected) 0.93f else 1f, label = "selected")
+    Column(
+        Modifier.graphicsLayer { scaleX = scale; scaleY = scale }
+            .combinedClickable(
+                onClick = { if (selecting) Selection.toggle(post) else onOpen(post) },
+                onLongClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    if (!Selection.has(post.id)) Selection.toggle(post)
+                },
+            )
+    ) {
+        Box {
+            AsyncImage(
+                model = ImageRequest.Builder(ctx).data(Library.file(post.id) ?: post.gridUrl).crossfade(true).build(),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxWidth().aspectRatio(post.ratio).clip(RoundedCornerShape(16.dp)).background(PinGray),
+            )
+            if (selecting) {
+                if (selected) {
+                    Box(
+                        Modifier.matchParentSize().clip(RoundedCornerShape(16.dp))
+                            .background(Color.Black.copy(alpha = 0.25f))
+                            .border(3.dp, PinRed, RoundedCornerShape(16.dp))
+                    )
+                }
+                Box(
+                    Modifier.align(Alignment.TopEnd).padding(8.dp).size(26.dp).clip(CircleShape)
+                        .background(if (selected) PinRed else Color.Black.copy(alpha = 0.35f))
+                        .border(2.dp, Color.White, CircleShape),
+                    Alignment.Center,
+                ) {
+                    if (selected) Icon(Icons.Filled.Check, "Selected", Modifier.size(16.dp), tint = Color.White)
+                }
+            }
+        }
         Row(Modifier.fillMaxWidth().padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(post.title, Modifier.weight(1f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            IconButton(onClick = { onMore(post) }, modifier = Modifier.size(32.dp)) {
+            // hidden but keeps its space while selecting, so the grid does not jump
+            IconButton(
+                onClick = { onMore(post) },
+                enabled = !selecting,
+                modifier = Modifier.size(32.dp).alpha(if (selecting) 0f else 1f),
+            ) {
                 Icon(Icons.Filled.MoreHoriz, contentDescription = "More", modifier = Modifier.size(20.dp))
             }
         }

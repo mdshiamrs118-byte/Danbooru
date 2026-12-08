@@ -69,12 +69,9 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material3.LocalContentColor
 import com.example.danbooru.Actions
 import com.example.danbooru.AppSettings
-import com.example.danbooru.DanbooruApi
 import com.example.danbooru.Favorites
-import com.example.danbooru.Interests
 import com.example.danbooru.Library
 import com.example.danbooru.Session
-import kotlinx.coroutines.CancellationException
 import com.example.danbooru.Post
 import com.example.danbooru.RelatedFeed
 import com.example.danbooru.detailUrl
@@ -103,18 +100,8 @@ fun DetailScreen(
         val thresholdPx = with(LocalDensity.current) { 90.dp.toPx() }
 
         val saved = Library.posts.any { it.id == post.id }
-        var fav by remember { mutableStateOf(false) }
-        LaunchedEffect(post.id, Session.loggedIn) {
-            fav = if (Session.loggedIn) {
-                try {
-                    DanbooruApi.isFavorite(post.id, Session.userId)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    false
-                }
-            } else false
-        }
+        val fav = Favorites.isFavorite(post.id)
+        LaunchedEffect(post.id, Session.loggedIn) { Favorites.check(post.id) }
 
         val gridState = rememberLazyStaggeredGridState()
         val nearEnd by remember {
@@ -163,23 +150,7 @@ fun DetailScreen(
                                 .clickable { zoom = true },
                         )
                         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(onClick = {
-                                if (!Session.loggedIn) Library.toast("Log in to favorite posts")
-                                else scope.launch {
-                                    val target = !fav
-                                    fav = target
-                                    try {
-                                        DanbooruApi.setFavorite(post.id, target)
-                                        Favorites.set(post, target)
-                                        Interests.likesChanged()
-                                    } catch (e: CancellationException) {
-                                        throw e
-                                    } catch (e: Exception) {
-                                        fav = !target
-                                        Library.toast("Couldn't update favorite")
-                                    }
-                                }
-                            }) {
+                            IconButton(onClick = { Favorites.toggle(post) }) {
                                 Icon(
                                     if (fav) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, "Favorite",
                                     Modifier.size(26.dp), tint = if (fav) PinRed else LocalContentColor.current,

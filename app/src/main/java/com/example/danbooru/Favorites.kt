@@ -1,8 +1,16 @@
 package com.example.danbooru
 
 import android.content.Context
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
@@ -62,6 +70,90 @@ object Favorites {
             throw e
         } catch (e: Exception) {
             return false      // offline or server error: the old copy stays
+        }
+    }
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    /** What the server last said (or what you just did), per "user:post". */
+    private val state = mutableStateMapOf<String, Boolean>()
+    private val busy = HashSet<Long>()
+    /** True while a batch is being added. */
+    var addingMany by mutableStateOf(false)
+        private set
+
+    private fun key(id: Long) = "${Session.userId}:$id"
+
+    fun isFavorite(id: Long): Boolean = Session.loggedIn && (state[key(id)] ?: posts.any { it.id == id })
+
+    /** Asks the server whether [id] is a favorite. */
+    suspend fun check(id: Long) {
+        if (!Session.loggedIn || id in busy) return
+        val k = key(id)
+        try {
+            val on = DanbooruApi.isFavorite(id, Session.userId)
+            if (id !in busy) state[k] = on
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // keep what is known
+        }
+    }
+
+    fun toggle(post: Post) {
+        if (!Session.loggedIn) { Library.toast("Log in to favorite posts"); return }
+        if (!busy.add(post.id)) return
+        val k = key(post.id)
+        val target = !isFavorite(post.id)
+        state[k] = target
+        scope.launch {
+            try {
+                DanbooruApi.setFavorite(post.id, target)
+                set(post, target)
+                Interests.likesChanged()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                state[k] = !target
+                Library.toast("Couldn't update favorite")
+            } finally {
+                busy.remove(post.id)
+            }
+        }
+    }
+
+    /** Favorites every post in [list]; ones that already are favorites are left alone. */
+    fun addAll(list: List<Post>) {
+        if (!Session.loggedIn) { Library.toast("Log in to favorite posts"); return }
+        if (addingMany) return
+        addingMany = true
+        scope.launch {
+            var ok = 0
+            var failed = 0
+            try {
+                for (p in list) {
+                    if (!busy.add(p.id)) continue
+                    try {
+                        if (!DanbooruApi.isFavorite(p.id, Session.userId)) {
+                            DanbooruApi.setFavorite(p.id, true)
+                            set(p, true)
+                        }
+                        state[key(p.id)] = true
+                        ok++
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        failed++
+                    } finally {
+                        busy.remove(p.id)
+                    }
+                }
+                Interests.likesChanged()
+                Library.popup(
+                    if (failed == 0) "$ok added to favorites" else "$ok added to favorites, $failed failed"
+                )
+            } finally {
+                addingMany = false
+            }
         }
     }
 

@@ -48,6 +48,7 @@ import com.example.danbooru.ui.PostSheet
 import com.example.danbooru.ui.RecommendationsScreen
 import com.example.danbooru.ui.SavedScreen
 import com.example.danbooru.ui.SearchScreen
+import com.example.danbooru.ui.SelectionBar
 import com.example.danbooru.ui.SettingsScreen
 import com.example.danbooru.ui.SlideshowScreen
 import com.example.danbooru.ui.TagsScreen
@@ -123,6 +124,9 @@ fun App() {
         }
     }
 
+    // a selection belongs to the screen and feed it was made on
+    LaunchedEffect(tab, page, stack.lastOrNull()?.post?.id, vm.feedVersion) { Selection.clear() }
+
     Box(Modifier.fillMaxSize().background(Color.White)) {
         // lowest priority: screens drawn on top have their own Back handling
         BackHandler {
@@ -156,9 +160,9 @@ fun App() {
                 onSettings = { page = "settings" },
             )
         }
-        // the bottom buttons hide and show together with the home top bar
+        // the bottom buttons hide and show together with the home top bar (and make way for the selection bar)
         AnimatedVisibility(
-            visible = tab != 0 || barsVisible,
+            visible = (tab != 0 || barsVisible) && !Selection.active,
             modifier = Modifier.align(Alignment.BottomCenter),
             enter = slideInVertically { it } + fadeIn(),
             exit = slideOutVertically { it } + fadeOut(),
@@ -213,6 +217,15 @@ fun App() {
                         true
                     } else false
                 },
+            )
+        }
+
+        if (Selection.active) {
+            // added when selecting starts, so Back reaches it before the screen underneath
+            BackHandler { Selection.clear() }
+            SelectionBar(
+                onSlideshow = { slide = Slide(Selection.posts.toList(), 0, {}) },
+                modifier = Modifier.align(Alignment.BottomCenter),
             )
         }
 

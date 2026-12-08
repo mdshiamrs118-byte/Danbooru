@@ -66,29 +66,57 @@ object Library {
     fun save(p: Post) {
         if (files.containsKey(p.id)) { popup("Already downloaded"); return }
         if (p.id in progress) return
-        val url = p.fileUrl ?: p.largeUrl
-        if (url == null) { toast("No file link for this post"); return }
+        if (url(p) == null) { toast("No file link for this post"); return }
         progress[p.id] = -1f
         scope.launch {
-            val ext = p.ext.ifBlank { "jpg" }
-            val img = File(dir, "${p.id}.$ext")
-            try {
-                // the post's file size only describes the original file
-                DanbooruApi.download(url, img, if (url == p.fileUrl) p.fileSize else 0) { progress[p.id] = it }
-                File(dir, "${p.id}.json").writeText(json.encodeToString(p))
-                if (AppSettings.galleryCopy) withContext(Dispatchers.IO) { runCatching { exportToGallery(img, "post-${p.id}.$ext", ext) } }
-                files[p.id] = img
-                posts.add(0, p)
+            if (fetch(p)) {
                 Interests.likesChanged()
                 popup("Image downloaded!")
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                img.delete()
-                toast("Download failed")
-            } finally {
-                progress.remove(p.id)
-            }
+            } else toast("Download failed")
+        }
+    }
+
+    /** Downloads the ones not saved yet, one after another, with a single popup at the end. */
+    fun saveAll(list: List<Post>) {
+        val todo = list.filter { !files.containsKey(it.id) && it.id !in progress }
+        if (todo.isEmpty()) {
+            popup(if (list.all { files.containsKey(it.id) }) "Already downloaded" else "Still downloading")
+            return
+        }
+        todo.forEach { progress[it.id] = -1f }
+        scope.launch {
+            var ok = 0
+            for (p in todo) if (fetch(p)) ok++
+            val failed = todo.size - ok
+            if (ok > 0) Interests.likesChanged()
+            val images = if (ok == 1) "image" else "images"
+            popup(if (failed == 0) "$ok $images downloaded!" else "$ok downloaded, $failed failed")
+        }
+    }
+
+    private fun url(p: Post) = p.fileUrl ?: p.largeUrl
+
+    /** Downloads one post whose entry is already in [progress]. */
+    private suspend fun fetch(p: Post): Boolean {
+        val url = url(p)
+        val ext = p.ext.ifBlank { "jpg" }
+        val img = File(dir, "${p.id}.$ext")
+        try {
+            if (url == null) return false
+            // the post's file size only describes the original file
+            DanbooruApi.download(url, img, if (url == p.fileUrl) p.fileSize else 0) { progress[p.id] = it }
+            File(dir, "${p.id}.json").writeText(json.encodeToString(p))
+            if (AppSettings.galleryCopy) withContext(Dispatchers.IO) { runCatching { exportToGallery(img, "post-${p.id}.$ext", ext) } }
+            files[p.id] = img
+            posts.add(0, p)
+            return true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            img.delete()
+            return false
+        } finally {
+            progress.remove(p.id)
         }
     }
 

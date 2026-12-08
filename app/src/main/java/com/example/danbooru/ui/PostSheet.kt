@@ -1,5 +1,10 @@
 package com.example.danbooru.ui
 
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.runtime.LaunchedEffect
+import com.example.danbooru.Favorites
+import com.example.danbooru.Session
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -101,6 +106,7 @@ fun PostSheet(
         ).filter { it.tags.isNotEmpty() }
     }
     val total = groups.sumOf { it.tags.size }
+    LaunchedEffect(post.id, Session.loggedIn) { Favorites.check(post.id) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -135,6 +141,12 @@ fun PostSheet(
             Spacer(Modifier.height(10.dp))
 
             SheetRow(Icons.Outlined.PlayCircle, "Slideshow") { onSlideshow(); onDismiss() }
+            val fav = Favorites.isFavorite(post.id)
+            SheetRow(
+                if (fav) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                if (fav) "Remove from favorites" else "Add to favorites",
+                tint = if (fav) PinRed else Color.Unspecified,
+            ) { Favorites.toggle(post) }
             SeeMoreRow(Interests.boostedTags(post.id)) {
                 if (Interests.boostedTags(post.id) != null) Interests.undoSeeMore(post.id)
                 else if (Interests.seeMore(post).isEmpty()) Library.toast("Nothing to learn from this post")
@@ -176,12 +188,12 @@ fun PostSheet(
 }
 
 @Composable
-private fun SheetRow(icon: ImageVector, label: String, onClick: () -> Unit) {
+private fun SheetRow(icon: ImageVector, label: String, tint: Color = Color.Unspecified, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 24.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, null, Modifier.size(24.dp))
+        Icon(icon, null, Modifier.size(24.dp), tint = if (tint == Color.Unspecified) LocalContentColor.current else tint)
         Text(label, Modifier.padding(start = 20.dp), fontSize = 18.sp)
     }
 }
