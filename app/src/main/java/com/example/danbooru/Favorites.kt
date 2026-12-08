@@ -35,13 +35,16 @@ object Favorites {
 
     private fun save() { runCatching { file.writeText(json.encodeToString(Cache(owner, all.toList()))) } }
 
-    /** Loads the list from Danbooru if it is old. Keeps the last copy when the network fails. */
-    suspend fun sync(force: Boolean = false) {
-        val name = Session.name?.replace(' ', '_') ?: return
-        if (!Session.loggedIn) return
+    /**
+     * Loads the list from Danbooru if it is old. Keeps the last copy when the network fails.
+     * Returns false only when loading failed.
+     */
+    suspend fun sync(force: Boolean = false): Boolean {
+        val name = Session.name?.replace(' ', '_') ?: return true
+        if (!Session.loggedIn) return true
         val user = Session.userId
         val now = System.currentTimeMillis()
-        if (!force && user == owner && now - syncedAt < STALE_MS) return
+        if (!force && user == owner && now - syncedAt < STALE_MS) return true
         try {
             val got = ArrayList<Post>()
             for (page in 1..2) {
@@ -54,10 +57,11 @@ object Favorites {
             all.addAll(got.distinctBy { it.id })
             syncedAt = now
             save()
+            return true
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            // offline or server error: the old copy stays
+            return false      // offline or server error: the old copy stays
         }
     }
 

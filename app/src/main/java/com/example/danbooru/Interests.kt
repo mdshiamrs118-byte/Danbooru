@@ -2,7 +2,10 @@ package com.example.danbooru
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -46,6 +49,9 @@ object Interests {
     private val ignoredPosts = HashSet<Long>()     // images from before a reset: no longer learned from
     private val siteCounts = HashMap<String, Long>()
     private var lastBuild: List<Long>? = null
+    /** True while [relearn] is running. */
+    var relearning by mutableStateOf(false)
+        private set
 
     fun init(ctx: Context) {
         if (::prefs.isInitialized) return
@@ -150,6 +156,36 @@ object Interests {
 
     /** Call after saving, deleting, favoriting or unfavoriting. */
     fun likesChanged() { scope.launch { rebuild() } }
+
+    /**
+     * Learns again from every image of the sources that are on, including ones an earlier reset
+     * set aside and tags you deleted. Your own tags, intensities and switched-off tags stay.
+     * [done] gets a message to show.
+     */
+    fun relearn(done: (String) -> Unit) {
+        if (relearning) return
+        relearning = true
+        scope.launch {
+            try {
+                val synced = !AppSettings.useFavorites || Favorites.sync(force = true)
+                ignoredPosts.clear()
+                removed.clear()
+                lastBuild = null
+                save()
+                rebuild(force = true)
+                val n = likes().size
+                done(
+                    when {
+                        !synced -> "Couldn't refresh favorites. Learned from $n images"
+                        n == 0 -> "No images to learn from"
+                        else -> "Relearned from $n images"
+                    }
+                )
+            } finally {
+                relearning = false
+            }
+        }
+    }
 
     /** Searching a tag teaches the app too. The tag's category is looked up first. */
     fun noteSearch(query: String) {

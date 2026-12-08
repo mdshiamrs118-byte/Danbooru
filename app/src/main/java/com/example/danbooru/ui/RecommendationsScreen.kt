@@ -109,6 +109,11 @@ fun RecommendationsScreen(onBack: () -> Unit) {
                 ) {
                     AppSettings.changeUseFavorites(it)
                 }
+                TextButton(
+                    onClick = { Interests.relearn { Library.toast(it) } },
+                    enabled = !Interests.relearning,
+                    modifier = Modifier.padding(horizontal = 12.dp),
+                ) { Text(if (Interests.relearning) "Relearning…" else "Relearn from my images", fontWeight = FontWeight.Bold) }
                 SwitchRow("Learn from my activity", "Update tags when you save, favorite or search", AppSettings.learn) {
                     AppSettings.changeLearn(it)
                 }
