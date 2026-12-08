@@ -7,6 +7,7 @@ import android.os.Environment
 import android.provider.MediaStore
 import android.widget.Toast
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -29,6 +30,8 @@ object Library {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     val posts = mutableStateListOf<Post>()
+    /** Running downloads: post id -> 0..1, or -1 while the size is unknown. */
+    val progress = mutableStateMapOf<Long, Float>()
 
     fun init(ctx: Context) {
         if (::dir.isInitialized) return
@@ -50,14 +53,17 @@ object Library {
 
     fun save(p: Post) {
         if (files.containsKey(p.id)) { toast("Already saved"); return }
+        if (p.id in progress) return
         val url = p.fileUrl ?: p.largeUrl
         if (url == null) { toast("No file link for this post"); return }
         toast("Downloading…")
+        progress[p.id] = -1f
         scope.launch {
             val ext = p.ext.ifBlank { "jpg" }
             val img = File(dir, "${p.id}.$ext")
             try {
-                DanbooruApi.download(url, img)
+                // the post's file size only describes the original file
+                DanbooruApi.download(url, img, if (url == p.fileUrl) p.fileSize else 0) { progress[p.id] = it }
                 File(dir, "${p.id}.json").writeText(json.encodeToString(p))
                 if (AppSettings.galleryCopy) withContext(Dispatchers.IO) { runCatching { exportToGallery(img, "post-${p.id}.$ext", ext) } }
                 files[p.id] = img
@@ -69,6 +75,8 @@ object Library {
             } catch (e: Exception) {
                 img.delete()
                 toast("Download failed")
+            } finally {
+                progress.remove(p.id)
             }
         }
     }

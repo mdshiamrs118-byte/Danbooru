@@ -36,8 +36,6 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Share
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -192,11 +190,7 @@ fun DetailScreen(
                             IconButton(onClick = { Actions.share(ctx, post) }) { Icon(Icons.Outlined.Share, "Share") }
                             IconButton(onClick = { onMore(post) }) { Icon(Icons.Filled.MoreHoriz, "More") }
                             Spacer(Modifier.weight(1f))
-                            Button(
-                                onClick = { Actions.download(ctx, post) },
-                                colors = ButtonDefaults.buttonColors(containerColor = PinRed),
-                                shape = RoundedCornerShape(24.dp),
-                            ) { Text(if (saved) "Saved" else "Download", fontWeight = FontWeight.Bold) }
+                            DownloadButton(saved = saved, progress = Library.progress[post.id]) { Actions.download(ctx, post) }
                         }
                         Text(post.title, Modifier.padding(horizontal = 12.dp), fontSize = 24.sp, fontWeight = FontWeight.Bold)
                         val sub = listOf(post.character, post.copyright).filter { it.isNotBlank() }

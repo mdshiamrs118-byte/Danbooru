@@ -100,11 +100,13 @@ object DanbooruApi {
         }
     }
 
-    /** Downloads [url] into [dest]. */
-    suspend fun download(url: String, dest: File) = withContext(Dispatchers.IO) {
+    /** Downloads [url] into [dest]. [expected] is used when the server does not say how big the file is. */
+    suspend fun download(url: String, dest: File, expected: Long = 0, onProgress: (Float) -> Unit = {}) = withContext(Dispatchers.IO) {
         client.newCall(Request.Builder().url(url).build()).execute().use { r ->
             if (!r.isSuccessful) error("HTTP ${r.code}")
-            r.body!!.byteStream().use { input -> dest.outputStream().use { input.copyTo(it) } }
+            val body = r.body!!
+            val total = body.contentLength().takeIf { it > 0 } ?: expected
+            body.byteStream().use { input -> dest.outputStream().use { copyWithProgress(input, it, total, onProgress) } }
         }
     }
 
