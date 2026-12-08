@@ -49,7 +49,7 @@ fun LoginScreen(onDone: () -> Unit, onClose: () -> Unit) {
         if (w != null && w.canGoBack()) w.goBack() else onClose()
     }
 
-    Column(Modifier.fillMaxSize().background(Color.White).statusBarsPadding()) {
+    Column(Modifier.fillMaxSize().background(AppBackground).statusBarsPadding()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Close") }
             TextButton(onClick = { signup = false; web?.loadUrl("${DanbooruApi.BASE}/session/new") }) {

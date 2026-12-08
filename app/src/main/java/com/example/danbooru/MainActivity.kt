@@ -1,5 +1,7 @@
 package com.example.danbooru
 
+import com.example.danbooru.ui.ThemeScreen
+import com.example.danbooru.ui.AppBackground
 import com.example.danbooru.ui.DownloadsScreen
 import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import android.graphics.Color as AColor
@@ -59,6 +61,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         AppSettings.init(this)
+        Themes.init(this)
         Interests.init(this)
         Session.init(this)
         Library.init(this)
@@ -90,7 +93,7 @@ fun App() {
     val history = remember { HistoryStore(ctx.applicationContext) }
     var tab by remember { mutableIntStateOf(0) }                 // 0 Home, 1 Search, 2 Account
     var homeTop by remember { mutableIntStateOf(0) }             // +1 each time Home is tapped while on Home
-    var page by remember { mutableStateOf<String?>(null) }       // "saved" | "downloads" | "login" | "settings" | "tags" overlay
+    var page by remember { mutableStateOf<String?>(null) }       // "saved" | "theme" | "downloads" | "login" | "settings" | "tags" overlay
     val stack = remember { mutableStateListOf<Open>() }          // last = on screen
     val feeds = remember { mutableMapOf<Long, RelatedFeed>() }
     var sheet by remember { mutableStateOf<Post?>(null) }        // post whose 3-dot menu is open
@@ -135,7 +138,7 @@ fun App() {
     // a selection belongs to the screen and feed it was made on
     LaunchedEffect(tab, page, stack.lastOrNull()?.post?.id, vm.feedVersion) { Selection.clear() }
 
-    Box(Modifier.fillMaxSize().background(Color.White)) {
+    Box(Modifier.fillMaxSize().background(AppBackground)) {
         // lowest priority: screens drawn on top have their own Back handling
         BackHandler {
             when {
@@ -166,6 +169,7 @@ fun App() {
                     Session.name?.let { vm.search("ordfav:${it.replace(' ', '_')}"); tab = 0 }
                 },
                 onDownloading = { page = "downloads" },
+                onTheme = { page = "theme" },
                 onSettings = { page = "settings" },
             )
         }
@@ -187,6 +191,10 @@ fun App() {
                     onOpen = { stack.add(Open(it, Library.posts, {})) },
                     onMore = { sheet = it },
                 )
+            }
+            "theme" -> {
+                BackHandler { page = null }
+                ThemeScreen(onBack = { page = null })
             }
             "downloads" -> {
                 BackHandler { page = null }

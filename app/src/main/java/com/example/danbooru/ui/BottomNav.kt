@@ -47,7 +47,8 @@ fun BottomNav(selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modif
             val on = i == selected
             Surface(
                 shape = RoundedCornerShape(22.dp),
-                color = Color.White,
+                color = PinGray,
+                contentColor = TextColor,
                 shadowElevation = 6.dp,
                 modifier = Modifier.clickable { onSelect(i) },
             ) {

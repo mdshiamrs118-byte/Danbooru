@@ -76,7 +76,7 @@ fun ToTopButton(toTop: ToTop, modifier: Modifier = Modifier) {
         exit = fadeOut() + scaleOut(targetScale = 0.6f),
     ) {
         Box(
-            Modifier.padding(6.dp).size(48.dp).shadow(6.dp, CircleShape).clip(CircleShape).background(Color.White)
+            Modifier.padding(6.dp).size(48.dp).shadow(6.dp, CircleShape).clip(CircleShape).background(PinGray)
                 .clickable {
                     toTop.scrollingUp = false
                     scope.launch {
@@ -86,6 +86,6 @@ fun ToTopButton(toTop: ToTop, modifier: Modifier = Modifier) {
                     }
                 },
             Alignment.Center,
-        ) { Icon(Icons.Filled.KeyboardArrowUp, "Scroll to top", Modifier.size(30.dp), tint = Color.Black) }
+        ) { Icon(Icons.Filled.KeyboardArrowUp, "Scroll to top", Modifier.size(30.dp), tint = TextColor) }
     }
 }

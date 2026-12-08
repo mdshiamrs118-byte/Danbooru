@@ -98,11 +98,11 @@ fun PostSheet(
     var infoOpen by remember { mutableStateOf(false) }
     val groups = remember(post.id) {
         listOf(
-            TagGroup("Artist", post.artist.tagList(), Color(0xFFC00004), true),
-            TagGroup("Copyright", post.copyright.tagList(), Color(0xFFA800AA), true),
-            TagGroup("Character", post.character.tagList(), Color(0xFF00AB2C), true),
-            TagGroup("General", post.general.tagList(), Color(0xFF0075F8), true),
-            TagGroup("Meta", post.meta.tagList(), Color(0xFFD97B00), false),
+            TagGroup("Artist", post.artist.tagList(), tagColor(0xFFC00004), true),
+            TagGroup("Copyright", post.copyright.tagList(), tagColor(0xFFA800AA), true),
+            TagGroup("Character", post.character.tagList(), tagColor(0xFF00AB2C), true),
+            TagGroup("General", post.general.tagList(), tagColor(0xFF0075F8), true),
+            TagGroup("Meta", post.meta.tagList(), tagColor(0xFFD97B00), false),
         ).filter { it.tags.isNotEmpty() }
     }
     val total = groups.sumOf { it.tags.size }
@@ -111,7 +111,7 @@ fun PostSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = Color.White,
+        containerColor = AppBackground,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
     ) {
         Column(
@@ -203,7 +203,7 @@ private fun SheetRow(icon: ImageVector, label: String, tint: Color = Color.Unspe
 @Composable
 private fun SeeMoreRow(tags: List<String>?, onClick: () -> Unit) {
     val on = tags != null
-    val background by animateColorAsState(if (on) Color(0xFFFDE3E7) else Color.Transparent, label = "seeMore")
+    val background by animateColorAsState(if (on) PinRed.copy(alpha = 0.14f) else Color.Transparent, label = "seeMore")
     val iconScale by animateFloatAsState(
         if (on) 1.15f else 1f, spring(dampingRatio = Spring.DampingRatioHighBouncy), label = "thumb",
     )
@@ -227,7 +227,7 @@ private fun SeeMoreRow(tags: List<String>?, onClick: () -> Unit) {
             if (tags != null) {
                 Text(
                     tags.joinToString(", ") { it.replace('_', ' ') } + " · tap to undo",
-                    fontSize = 12.sp, color = Color.Gray,
+                    fontSize = 12.sp, color = Muted,
                 )
             }
         }
@@ -254,7 +254,7 @@ private fun InfoLine(label: String, value: String, link: Boolean = false, onClic
         Text(
             value,
             fontSize = 15.sp,
-            color = if (link) Color(0xFF0075F8) else Color.Unspecified,
+            color = if (link) tagColor(0xFF0075F8) else Color.Unspecified,
             modifier = if (onClick != null) Modifier.weight(1f).clickable(onClick = onClick) else Modifier.weight(1f),
         )
     }

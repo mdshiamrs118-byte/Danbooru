@@ -1,5 +1,7 @@
 package com.example.danbooru.ui
 
+import com.example.danbooru.Interests
+import com.example.danbooru.imageCount
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -45,7 +47,7 @@ fun SelectionBar(onSlideshow: () -> Unit, modifier: Modifier = Modifier) {
     val seeMore = Selection.allSeeMore()
     Column(
         modifier.navigationBarsPadding().padding(10.dp).fillMaxWidth()
-            .shadow(10.dp, RoundedCornerShape(24.dp)).background(Color.White)
+            .shadow(10.dp, RoundedCornerShape(24.dp)).background(PinGray)
             .clickable(enabled = true, onClick = {})          // taps on the bar do not reach the grid behind
             .padding(horizontal = 8.dp, vertical = 6.dp)
     ) {
@@ -58,22 +60,29 @@ fun SelectionBar(onSlideshow: () -> Unit, modifier: Modifier = Modifier) {
                 Favorites.addAll(Selection.posts.toList())
             }
             Action(Icons.Outlined.Download, "Download") { Library.saveAll(Selection.posts.toList()) }
-            Action(Icons.Outlined.PlayCircle, "Slideshow", onClick = onSlideshow)
+            Action(Icons.Outlined.PlayCircle, "Slideshow") {
+                Library.popup("Slideshow with ${imageCount(Selection.posts.size)}")
+                onSlideshow()
+            }
             Action(
                 if (seeMore) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp, "See more",
-                tint = if (seeMore) PinRed else Color.Black,
+                tint = if (seeMore) PinRed else TextColor,
             ) {
                 val on = Selection.toggleSeeMore()
-                Library.popup(if (on) "You'll see more like these" else "See more turned off")
+                val n = imageCount(Selection.posts.count { !on || Interests.boostedTags(it.id) != null })
+                Library.popup(if (on) "$n added to See More" else "$n removed from See More")
             }
-            Action(Icons.Outlined.Share, "Share") { Actions.shareAll(ctx, Selection.posts.toList()) }
+            Action(Icons.Outlined.Share, "Share") {
+                Library.popup("Sharing ${imageCount(Selection.posts.size)}")
+                Actions.shareAll(ctx, Selection.posts.toList())
+            }
         }
     }
 }
 
 @Composable
 private fun Action(
-    icon: ImageVector, label: String, enabled: Boolean = true, tint: Color = Color.Black, onClick: () -> Unit,
+    icon: ImageVector, label: String, enabled: Boolean = true, tint: Color = TextColor, onClick: () -> Unit,
 ) {
     Column(
         Modifier.clip(RoundedCornerShape(16.dp)).alpha(if (enabled) 1f else 0.4f)

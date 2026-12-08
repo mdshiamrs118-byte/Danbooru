@@ -66,11 +66,11 @@ import com.example.danbooru.TagsViewModel
 import kotlinx.coroutines.delay
 
 private fun tagColor(c: Int) = when (c) {
-    1 -> Color(0xFFC00004)
-    3 -> Color(0xFFA800AA)
-    4 -> Color(0xFF00AB2C)
-    5 -> Color(0xFFD97B00)
-    else -> Color(0xFF0075F8)
+    1 -> tagColor(0xFFC00004)
+    3 -> tagColor(0xFFA800AA)
+    4 -> tagColor(0xFF00AB2C)
+    5 -> tagColor(0xFFD97B00)
+    else -> tagColor(0xFF0075F8)
 }
 
 private fun categoryName(c: Int) = when (c) {
@@ -111,12 +111,12 @@ fun TagsScreen(vm: TagsViewModel, onBack: () -> Unit, onSearch: (String) -> Unit
     }
     LaunchedEffect(nearEnd, vm.tags.size) { if (nearEnd && AppSettings.tagEndless) vm.loadMore() }
 
-    Column(Modifier.fillMaxSize().background(Color.White).statusBarsPadding()) {
+    Column(Modifier.fillMaxSize().background(AppBackground).statusBarsPadding()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
             Text("Tags", Modifier.weight(1f), fontSize = 22.sp, fontWeight = FontWeight.Bold)
             IconButton(onClick = { filtersOpen = !filtersOpen }) {
-                Icon(Icons.Filled.FilterList, "Filters", tint = if (filtersOpen) PinRed else Color.Black)
+                Icon(Icons.Filled.FilterList, "Filters", tint = if (filtersOpen) PinRed else TextColor)
             }
             IconButton(onClick = { viewDialog = true }) { Icon(Icons.Filled.ViewModule, "View type") }
         }
@@ -186,7 +186,7 @@ fun TagsScreen(vm: TagsViewModel, onBack: () -> Unit, onSearch: (String) -> Unit
             vm.error?.let { msg ->
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(msg, color = Color.Gray)
+                        Text(msg, color = Muted)
                         TextButton(onClick = vm::retry) { Text("Retry") }
                     }
                 }
@@ -200,7 +200,7 @@ fun TagsScreen(vm: TagsViewModel, onBack: () -> Unit, onSearch: (String) -> Unit
             }
             if (!vm.loading && vm.error == null && vm.tags.isEmpty() && vm.loadedKey.isNotEmpty()) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
-                    Text("No tags found", Modifier.fillMaxWidth().padding(24.dp), color = Color.Gray)
+                    Text("No tags found", Modifier.fillMaxWidth().padding(24.dp), color = Muted)
                 }
             }
         }
@@ -218,7 +218,7 @@ fun TagsScreen(vm: TagsViewModel, onBack: () -> Unit, onSearch: (String) -> Unit
                     ) {
                         Column(Modifier.weight(1f)) {
                             Text("Endless scrolling", fontSize = 17.sp)
-                            Text("Off shows a Load more button at the end", fontSize = 13.sp, color = Color.Gray)
+                            Text("Off shows a Load more button at the end", fontSize = 13.sp, color = Muted)
                         }
                         Switch(checked = AppSettings.tagEndless, onCheckedChange = { AppSettings.changeTagEndless(it) })
                     }
@@ -268,7 +268,7 @@ private fun TagCard(tag: TagRow, onClick: () -> Unit, onSeeMore: () -> Unit, onC
             )
             Text(
                 countText(tag.postCount) + if (tag.deprecated) " · deprecated" else "",
-                fontSize = 12.sp, color = Color.Gray, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                fontSize = 12.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
         Box {
@@ -285,13 +285,13 @@ private fun TagCard(tag: TagRow, onClick: () -> Unit, onSeeMore: () -> Unit, onC
 
 @Composable
 private fun FilterLabel(text: String) {
-    Text(text, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.Gray)
+    Text(text, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Muted)
 }
 
 @Composable
 private fun DetailLine(label: String, value: String) {
     Row {
-        Text("$label: ", fontSize = 15.sp, color = Color.Gray)
+        Text("$label: ", fontSize = 15.sp, color = Muted)
         Text(value, fontSize = 15.sp)
     }
 }
@@ -311,7 +311,7 @@ private fun TriRow(label: String, value: Int, onChange: (Int) -> Unit) {
 private fun Pill(label: String, selected: Boolean, onClick: () -> Unit) {
     Text(
         label,
-        color = if (selected) Color.White else Color.Black,
+        color = if (selected) OnAccent else TextColor,
         fontSize = 14.sp,
         fontWeight = FontWeight.Medium,
         modifier = Modifier.clip(RoundedCornerShape(20.dp)).background(if (selected) PinRed else PinGray)

@@ -1,5 +1,6 @@
 package com.example.danbooru.ui
 
+import com.example.danbooru.Themes
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -39,17 +40,17 @@ fun SavedScreen(onBack: () -> Unit, onOpen: (Post) -> Unit, onMore: (Post) -> Un
     val grid = rememberLazyStaggeredGridState()
     val toTop = rememberToTop(grid)
     Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().background(Color.White).statusBarsPadding()) {
+        Column(Modifier.fillMaxSize().background(AppBackground).statusBarsPadding()) {
             Row(Modifier.fillMaxWidth().padding(end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
                 Text("Saved", Modifier.weight(1f), fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                Text("${Library.posts.size}", color = Color.Gray)
+                Text("${Library.posts.size}", color = Muted)
             }
             if (Library.posts.isEmpty()) {
                 Box(Modifier.fillMaxSize().padding(32.dp), Alignment.Center) {
                     Text(
                         "Nothing saved yet.\nTap Download on an image to keep it here, even offline.",
-                        textAlign = TextAlign.Center, color = Color.Gray,
+                        textAlign = TextAlign.Center, color = Muted,
                     )
                 }
             } else {
@@ -57,8 +58,8 @@ fun SavedScreen(onBack: () -> Unit, onOpen: (Post) -> Unit, onMore: (Post) -> Un
                     columns = StaggeredGridCells.Fixed(AppSettings.columns),
                     state = grid,
                     contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 6.dp, bottom = 40.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalItemSpacing = 6.dp,
+                    horizontalArrangement = Arrangement.spacedBy(Themes.current.gap.dp),
+                    verticalItemSpacing = Themes.current.gap.dp,
                     modifier = Modifier.fillMaxSize().nestedScroll(toTop.connection),
                 ) {
                     items(Library.posts, key = { it.id }) { PinCard(it, onOpen, onMore) }

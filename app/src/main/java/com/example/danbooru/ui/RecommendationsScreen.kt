@@ -54,8 +54,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private fun catColor(c: Int) = when (c) {
-    1 -> Color(0xFFC00004); 3 -> Color(0xFFA800AA); 4 -> Color(0xFF00AB2C); 5 -> Color(0xFFD97B00)
-    else -> Color(0xFF0075F8)
+    1 -> tagColor(0xFFC00004); 3 -> tagColor(0xFFA800AA); 4 -> tagColor(0xFF00AB2C); 5 -> tagColor(0xFFD97B00)
+    else -> tagColor(0xFF0075F8)
 }
 
 @Composable
@@ -94,7 +94,7 @@ fun RecommendationsScreen(onBack: () -> Unit) {
         }
     }
 
-    Column(Modifier.fillMaxSize().background(Color.White).statusBarsPadding()) {
+    Column(Modifier.fillMaxSize().background(AppBackground).statusBarsPadding()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
             Text("Recommendations", fontSize = 22.sp, fontWeight = FontWeight.Bold)
@@ -127,7 +127,7 @@ fun RecommendationsScreen(onBack: () -> Unit) {
                 ) { Text(if (Interests.relearning) "Relearning…" else "Relearn", fontWeight = FontWeight.Bold) }
                 Text(
                     "Tags that appear in your images far more than on Danbooru overall rank highest, whatever their type. Higher intensity means more of that tag in For You.",
-                    Modifier.padding(horizontal = 24.dp, vertical = 8.dp), fontSize = 13.sp, color = Color.Gray,
+                    Modifier.padding(horizontal = 24.dp, vertical = 8.dp), fontSize = 13.sp, color = Muted,
                 )
                 OutlinedTextField(
                     value = input,
@@ -156,12 +156,12 @@ fun RecommendationsScreen(onBack: () -> Unit) {
             item {
                 Text(
                     "Your tags (${Interests.visible().size})",
-                    Modifier.padding(start = 24.dp, top = 20.dp, bottom = 4.dp), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.Gray,
+                    Modifier.padding(start = 24.dp, top = 20.dp, bottom = 4.dp), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Muted,
                 )
                 if (Interests.visible().isEmpty()) {
                     Text(
                         "Nothing yet. Save or favorite a few images, search, or add tags above.",
-                        Modifier.padding(horizontal = 24.dp, vertical = 8.dp), color = Color.Gray,
+                        Modifier.padding(horizontal = 24.dp, vertical = 8.dp), color = Muted,
                     )
                 }
             }
@@ -186,21 +186,21 @@ private fun InterestRow(i: Interest, active: Boolean) {
                 Text(i.tag.replace('_', ' '), color = catColor(i.category), fontSize = 17.sp, fontWeight = FontWeight.Bold)
                 Text(
                     Interests.catName(i.category) + " · " + (if (i.manual) "added by you" else if (i.userSet) "set by you" else if (i.boosts > 0) "see more" else "learned"),
-                    fontSize = 12.sp, color = Color.Gray,
+                    fontSize = 12.sp, color = Muted,
                 )
             }
             Switch(checked = i.enabled, onCheckedChange = { Interests.toggle(i.tag) }, enabled = active)
             IconButton(onClick = { Interests.remove(i.tag) }, enabled = active) { Icon(Icons.Filled.Close, "Delete") }
         }
         Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Intensity", fontSize = 13.sp, color = Color.Gray)
+            Text("Intensity", fontSize = 13.sp, color = Muted)
             (1..5).forEach { n ->
                 Box(
                     Modifier.size(30.dp).clip(CircleShape)
                         .background(if (n <= i.intensity) PinRed else PinGray)
                         .clickable(enabled = active) { Interests.setIntensity(i.tag, n) },
                     Alignment.Center,
-                ) { Text("$n", color = if (n <= i.intensity) Color.White else Color.Black, fontSize = 13.sp) }
+                ) { Text("$n", color = if (n <= i.intensity) OnAccent else TextColor, fontSize = 13.sp) }
             }
         }
     }
@@ -214,7 +214,7 @@ private fun SwitchRow(title: String, desc: String, checked: Boolean, enabled: Bo
     ) {
         Column(Modifier.weight(1f)) {
             Text(title, fontSize = 17.sp)
-            Text(desc, fontSize = 13.sp, color = Color.Gray)
+            Text(desc, fontSize = 13.sp, color = Muted)
         }
         Switch(checked = checked, onCheckedChange = onChange, enabled = enabled)
     }

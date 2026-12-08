@@ -118,6 +118,9 @@ fun formatBytes(bytes: Long): String = when {
     else -> String.format(java.util.Locale.US, "%.1f MB", bytes / 1048576.0)
 }
 
+/** "1 image", "5 images" */
+fun imageCount(n: Int) = if (n == 1) "1 image" else "$n images"
+
 fun String.tagList(): List<String> = split(' ').filter { it.isNotBlank() }
 
 val Post.ratingName: String

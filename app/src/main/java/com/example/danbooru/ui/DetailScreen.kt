@@ -1,5 +1,6 @@
 package com.example.danbooru.ui
 
+import com.example.danbooru.Themes
 import com.example.danbooru.Downloads
 import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -117,13 +118,13 @@ fun DetailScreen(
         }
         LaunchedEffect(nearEnd, feed.posts.size) { if (nearEnd) feed.loadMore() }
 
-        Box(Modifier.fillMaxSize().background(Color.White)) {
+        Box(Modifier.fillMaxSize().background(AppBackground)) {
             LazyVerticalStaggeredGrid(
                 columns = StaggeredGridCells.Fixed(AppSettings.columns),
                 state = gridState,
                 contentPadding = PaddingValues(start = 4.dp, end = 4.dp, bottom = 40.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalItemSpacing = 6.dp,
+                horizontalArrangement = Arrangement.spacedBy(Themes.current.gap.dp),
+                verticalItemSpacing = Themes.current.gap.dp,
                 modifier = Modifier.fillMaxSize().statusBarsPadding().nestedScroll(toTop.connection),
             ) {
                 item(span = StaggeredGridItemSpan.FullLine) {
@@ -174,7 +175,7 @@ fun DetailScreen(
                         Text(post.title, Modifier.padding(horizontal = 12.dp), fontSize = 24.sp, fontWeight = FontWeight.Bold)
                         val sub = listOf(post.character, post.copyright).filter { it.isNotBlank() }
                             .joinToString(" · ") { it.split(' ').take(3).joinToString(", ").replace('_', ' ') }
-                        if (sub.isNotBlank()) Text(sub, Modifier.padding(horizontal = 12.dp, vertical = 4.dp), color = Color.Gray)
+                        if (sub.isNotBlank()) Text(sub, Modifier.padding(horizontal = 12.dp, vertical = 4.dp), color = Muted)
                         Text("More to explore", Modifier.padding(start = 12.dp, top = 16.dp, bottom = 8.dp), fontSize = 20.sp, fontWeight = FontWeight.Bold)
                     }
                 }
@@ -192,7 +193,7 @@ fun DetailScreen(
 
             Box(
                 Modifier.statusBarsPadding().padding(12.dp).size(44.dp).clip(RoundedCornerShape(14.dp))
-                    .background(Color(0xE6F2F2F2)).clickable(onClick = onBack),
+                    .background(PinGray.copy(alpha = 0.9f)).clickable(onClick = onBack),
                 Alignment.Center,
             ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
 

@@ -126,6 +126,7 @@ object Favorites {
         if (!Session.loggedIn) { Library.toast("Log in to favorite posts"); return }
         if (addingMany) return
         addingMany = true
+        Library.popup("Adding ${imageCount(list.size)} to Favorites…")
         scope.launch {
             var ok = 0
             var failed = 0
@@ -149,7 +150,7 @@ object Favorites {
                 }
                 Interests.likesChanged()
                 Library.popup(
-                    if (failed == 0) "$ok added to favorites" else "$ok added to favorites, $failed failed"
+                    if (failed == 0) "${imageCount(ok)} added to Favorites" else "${imageCount(ok)} added to Favorites, $failed failed"
                 )
             } finally {
                 addingMany = false

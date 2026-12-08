@@ -34,7 +34,7 @@ import com.example.danbooru.Library
 
 @Composable
 fun SettingsScreen(history: HistoryStore, onBack: () -> Unit, onRecommendations: () -> Unit) {
-    Column(Modifier.fillMaxSize().background(Color.White).statusBarsPadding()) {
+    Column(Modifier.fillMaxSize().background(AppBackground).statusBarsPadding()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
             Text("Settings", fontSize = 22.sp, fontWeight = FontWeight.Bold)
@@ -47,7 +47,7 @@ fun SettingsScreen(history: HistoryStore, onBack: () -> Unit, onRecommendations:
             ) {
                 Column(Modifier.weight(1f)) {
                     Text("Recommendation tags (${Interests.visible().size})", fontSize = 17.sp)
-                    Text("See, add, remove and set intensity for the tags behind For You", fontSize = 13.sp, color = Color.Gray)
+                    Text("See, add, remove and set intensity for the tags behind For You", fontSize = 13.sp, color = Muted)
                 }
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
             }
@@ -96,14 +96,14 @@ fun SettingsScreen(history: HistoryStore, onBack: () -> Unit, onRecommendations:
 
 @Composable
 private fun Header(text: String) {
-    Text(text, Modifier.padding(start = 24.dp, top = 24.dp, bottom = 8.dp), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.Gray)
+    Text(text, Modifier.padding(start = 24.dp, top = 24.dp, bottom = 8.dp), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Muted)
 }
 
 @Composable
 private fun Choice(label: String, selected: Boolean, onClick: () -> Unit) {
     Text(
         label,
-        color = if (selected) Color.White else Color.Black,
+        color = if (selected) OnAccent else TextColor,
         fontWeight = FontWeight.Medium,
         modifier = Modifier.clip(RoundedCornerShape(20.dp)).background(if (selected) PinRed else PinGray)
             .clickable(onClick = onClick).padding(horizontal = 18.dp, vertical = 8.dp),
@@ -118,7 +118,7 @@ private fun SwitchRow(title: String, desc: String?, checked: Boolean, onChange: 
     ) {
         Column(Modifier.weight(1f)) {
             Text(title, fontSize = 17.sp)
-            if (desc != null) Text(desc, fontSize = 13.sp, color = Color.Gray)
+            if (desc != null) Text(desc, fontSize = 13.sp, color = Muted)
         }
         Switch(checked = checked, onCheckedChange = onChange)
     }

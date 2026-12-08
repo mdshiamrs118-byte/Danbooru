@@ -1,5 +1,6 @@
 package com.example.danbooru.ui
 
+import com.example.danbooru.Themes
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
@@ -142,7 +143,7 @@ fun HomeScreen(
                 exit = shrinkVertically() + fadeOut(),
             ) {
                 // the top bar owns the status bar area while it is shown; once it hides, the feed uses that area too
-                Column(Modifier.background(Color.White).statusBarsPadding()) {
+                Column(Modifier.background(AppBackground).statusBarsPadding()) {
                     Header()
                     ChipRow(
                         chips = chips,
@@ -173,15 +174,15 @@ fun HomeScreen(
                     columns = StaggeredGridCells.Fixed(AppSettings.columns),
                     state = state,
                     contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 6.dp, bottom = 110.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalItemSpacing = 6.dp,
+                    horizontalArrangement = Arrangement.spacedBy(Themes.current.gap.dp),
+                    verticalItemSpacing = Themes.current.gap.dp,
                     modifier = Modifier.fillMaxSize().nestedScroll(toTop.connection),
                 ) {
                     if (vm.forYou && Interests.visible().none { it.enabled }) {
                         item(span = StaggeredGridItemSpan.FullLine) {
                             Text(
                                 "Nothing learned yet, so this shows popular images. Favorite or download images, search, or add tags in Settings > Recommendations to shape it.",
-                                Modifier.padding(12.dp), color = Color.Gray, fontSize = 14.sp,
+                                Modifier.padding(12.dp), color = Muted, fontSize = 14.sp,
                             )
                         }
                     }
@@ -190,7 +191,7 @@ fun HomeScreen(
                         item(span = StaggeredGridItemSpan.FullLine) {
                             Text(
                                 "Nothing to show for this ID. The post may not exist, may not be an image, or its rating is turned off in Settings.",
-                                Modifier.padding(24.dp), color = Color.Gray,
+                                Modifier.padding(24.dp), color = Muted,
                             )
                         }
                     }
@@ -204,7 +205,7 @@ fun HomeScreen(
                     vm.error?.let { msg ->
                         item(span = StaggeredGridItemSpan.FullLine) {
                             Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(msg, color = Color.Gray)
+                                Text(msg, color = Muted)
                                 TextButton(onClick = { vm.loadMore().also { if (vm.posts.isEmpty()) vm.refresh() } }) { Text("Retry") }
                             }
                         }
@@ -225,7 +226,7 @@ fun HomeScreen(
         if (!barsVisible) {
             Box(
                 Modifier.align(Alignment.TopStart).fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars)
-                    .background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.7f), Color.Transparent)))
+                    .background(Brush.verticalGradient(listOf(AppBackground.copy(alpha = 0.7f), Color.Transparent)))
             )
         }
     }
@@ -249,7 +250,7 @@ private fun ChipRow(chips: List<Chip>, isSelected: (Chip) -> Boolean, onSelect: 
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(chip.label, fontSize = 17.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal)
-                Box(Modifier.padding(top = 4.dp).size(width = 24.dp, height = 2.dp).background(if (on) Color.Black else Color.Transparent))
+                Box(Modifier.padding(top = 4.dp).size(width = 24.dp, height = 2.dp).background(if (on) TextColor else Color.Transparent))
             }
         }
         // last item: opens the full Tags page
@@ -276,6 +277,7 @@ fun PinCard(post: Post, onOpen: (Post) -> Unit, onMore: (Post) -> Unit) {
     val haptics = LocalHapticFeedback.current
     val selecting = Selection.active
     val selected = Selection.has(post.id)
+    val corner = Themes.current.radius.dp
     val scale by animateFloatAsState(if (selected) 0.93f else 1f, label = "selected")
     Column(
         Modifier.graphicsLayer { scaleX = scale; scaleY = scale }
@@ -292,15 +294,15 @@ fun PinCard(post: Post, onOpen: (Post) -> Unit, onMore: (Post) -> Unit) {
                 model = ImageRequest.Builder(ctx).data(Library.file(post.id) ?: post.gridUrl).crossfade(true).build(),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxWidth().aspectRatio(post.ratio).downloadRing(post.id, 16.dp)
-                    .clip(RoundedCornerShape(16.dp)).background(PinGray),
+                modifier = Modifier.fillMaxWidth().aspectRatio(post.ratio).downloadRing(post.id, corner)
+                    .clip(RoundedCornerShape(corner)).background(PinGray),
             )
             if (selecting) {
                 if (selected) {
                     Box(
-                        Modifier.matchParentSize().clip(RoundedCornerShape(16.dp))
+                        Modifier.matchParentSize().clip(RoundedCornerShape(corner))
                             .background(Color.Black.copy(alpha = 0.25f))
-                            .border(3.dp, PinRed, RoundedCornerShape(16.dp))
+                            .border(3.dp, PinRed, RoundedCornerShape(corner))
                     )
                 }
                 Box(
@@ -314,7 +316,10 @@ fun PinCard(post: Post, onOpen: (Post) -> Unit, onMore: (Post) -> Unit) {
             }
         }
         Row(Modifier.fillMaxWidth().padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(post.title, Modifier.weight(1f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                if (Themes.current.titles) post.title else "", Modifier.weight(1f),
+                fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
             // hidden but keeps its space while selecting, so the grid does not jump
             IconButton(
                 onClick = { onMore(post) },

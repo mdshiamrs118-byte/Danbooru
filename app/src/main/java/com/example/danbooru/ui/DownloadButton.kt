@@ -57,7 +57,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 
-private val Track = Color(0xFFFDE3E7)
+private val Track: Color get() = PinRed.copy(alpha = 0.16f)
 
 private enum class Phase { Idle, Loading, Saved }
 
@@ -120,15 +120,15 @@ fun DownloadButton(saved: Boolean, progress: Float?, queued: Boolean = false, on
             label = "phase",
         ) { shown ->
             when (shown) {
-                Phase.Idle -> Label("Download", Color.White)
+                Phase.Idle -> Label("Download", OnAccent)
                 Phase.Saved -> Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    CompositionLocalProvider(LocalContentColor provides Color.Black) {
+                    CompositionLocalProvider(LocalContentColor provides TextColor) {
                         Icon(Icons.Filled.Check, null, Modifier.size(18.dp))
                     }
-                    Label("Saved", Color.Black)
+                    Label("Saved", TextColor)
                 }
                 Phase.Loading -> Box(Modifier.size(width = 148.dp, height = 42.dp)) {
                     Filling(fraction = fill.value, unknownSize = progress != null && progress < 0f, queued = queued)
@@ -160,7 +160,7 @@ private fun Filling(fraction: Float, unknownSize: Boolean, queued: Boolean) {
             .background(PinRed)
             .drawBehind { sweep(shine, Color.White.copy(alpha = 0.35f)) },
         Alignment.Center,
-    ) { Label(text, Color.White) }
+    ) { Label(text, OnAccent) }
 
     // size not known yet: only a light band moving across the track
     if (unknownSize) {

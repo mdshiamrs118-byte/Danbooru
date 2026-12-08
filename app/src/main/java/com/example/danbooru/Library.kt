@@ -80,6 +80,8 @@ object Library {
             popup(if (list.all { files.containsKey(it.id) }) "Already downloaded" else "Already in downloads")
             return
         }
+        val skipped = list.size - todo.size
+        popup("${imageCount(todo.size)} downloading" + if (skipped > 0) ", $skipped skipped" else "")
         var left = todo.size
         var ok = 0
         todo.forEach { p ->
@@ -88,8 +90,7 @@ object Library {
                 if (--left == 0) {
                     val failed = todo.size - ok
                     if (ok > 0) Interests.likesChanged()
-                    val images = if (ok == 1) "image" else "images"
-                    popup(if (failed == 0) "$ok $images downloaded!" else "$ok downloaded, $failed failed")
+                    popup(if (failed == 0) "${imageCount(ok)} downloaded!" else "${imageCount(ok)} downloaded, $failed failed")
                 }
             }
         }

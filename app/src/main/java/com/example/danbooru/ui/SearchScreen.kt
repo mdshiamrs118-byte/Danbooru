@@ -52,11 +52,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 
 private fun catColor(c: Int) = when (c) {
-    1 -> Color(0xFFC00004)   // artist
-    3 -> Color(0xFFA800AA)   // copyright
-    4 -> Color(0xFF00AB2C)   // character
-    5 -> Color(0xFFD97B00)   // meta
-    else -> Color(0xFF0075F8) // general
+    1 -> tagColor(0xFFC00004)   // artist
+    3 -> tagColor(0xFFA800AA)   // copyright
+    4 -> tagColor(0xFF00AB2C)   // character
+    5 -> tagColor(0xFFD97B00)   // meta
+    else -> tagColor(0xFF0075F8) // general
 }
 
 private fun Long.short(): String = when {
@@ -153,7 +153,7 @@ fun SearchScreen(history: HistoryStore, onSearch: (String) -> Unit) {
                         Modifier.fillMaxWidth().clickable { go(q) }.padding(vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(Icons.Filled.History, null, Modifier.padding(horizontal = 8.dp), tint = Color.Gray)
+                        Icon(Icons.Filled.History, null, Modifier.padding(horizontal = 8.dp), tint = Muted)
                         Text(
                             q.split(' ').joinToString(" · ") { it.replace('_', ' ') },
                             Modifier.weight(1f), fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -176,7 +176,7 @@ fun SearchScreen(history: HistoryStore, onSearch: (String) -> Unit) {
                             Modifier.weight(1f), color = catColor(s.category), fontSize = 17.sp,
                             maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
-                        Text(s.postCount.short(), color = Color.Gray, fontSize = 14.sp, modifier = Modifier.padding(start = 12.dp))
+                        Text(s.postCount.short(), color = Muted, fontSize = 14.sp, modifier = Modifier.padding(start = 12.dp))
                     }
                 }
             }

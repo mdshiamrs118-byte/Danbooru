@@ -46,7 +46,7 @@ import com.example.danbooru.title
 fun DownloadsScreen(onBack: () -> Unit) {
     val running = Downloads.tasks.count { it.running }
     val queued = Downloads.tasks.size - running
-    Column(Modifier.fillMaxSize().background(Color.White).statusBarsPadding()) {
+    Column(Modifier.fillMaxSize().background(AppBackground).statusBarsPadding()) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
             Text("Downloading", fontSize = 22.sp, fontWeight = FontWeight.Bold)
@@ -54,10 +54,10 @@ fun DownloadsScreen(onBack: () -> Unit) {
         DownloadLimit()
         if (Downloads.tasks.isEmpty()) {
             Box(Modifier.fillMaxSize().padding(32.dp), Alignment.Center) {
-                Text("Nothing is downloading.", textAlign = TextAlign.Center, color = Color.Gray)
+                Text("Nothing is downloading.", textAlign = TextAlign.Center, color = Muted)
             }
         } else {
-            Text("$running active · $queued queued", Modifier.padding(horizontal = 24.dp, vertical = 8.dp), color = Color.Gray)
+            Text("$running active · $queued queued", Modifier.padding(horizontal = 24.dp, vertical = 8.dp), color = Muted)
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp)) {
                 items(Downloads.tasks, key = { it.post.id }) { TaskRow(it) }
             }
@@ -85,10 +85,10 @@ private fun TaskRow(t: Downloads.Task) {
             }
             val total = if (t.total > 0) formatBytes(t.total) else "?"
             Row {
-                Text("${formatBytes(t.done)} / $total", Modifier.weight(1f), fontSize = 13.sp, color = Color.Gray)
+                Text("${formatBytes(t.done)} / $total", Modifier.weight(1f), fontSize = 13.sp, color = Muted)
                 Text(
                     if (t.running) "${formatBytes(t.speed)}/s" else "Queued",
-                    fontSize = 13.sp, color = Color.Gray,
+                    fontSize = 13.sp, color = Muted,
                 )
             }
         }
@@ -100,7 +100,7 @@ private fun TaskRow(t: Downloads.Task) {
 fun DownloadLimit() {
     Column(Modifier.padding(horizontal = 24.dp, vertical = 6.dp)) {
         Text("Simultaneous downloads", fontSize = 17.sp)
-        Text("Extra images wait in a queue", fontSize = 13.sp, color = Color.Gray)
+        Text("Extra images wait in a queue", fontSize = 13.sp, color = Muted)
         Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             (1..6).forEach { n ->
                 val on = AppSettings.maxDownloads == n
@@ -108,7 +108,7 @@ fun DownloadLimit() {
                     Modifier.size(40.dp).clip(CircleShape).background(if (on) PinRed else PinGray)
                         .clickable { AppSettings.changeMaxDownloads(n); Downloads.pump() },
                     Alignment.Center,
-                ) { Text("$n", color = if (on) Color.White else Color.Black, fontWeight = FontWeight.Bold) }
+                ) { Text("$n", color = if (on) OnAccent else TextColor, fontWeight = FontWeight.Bold) }
             }
         }
     }
@@ -120,13 +120,13 @@ fun DownloadingRow(onClick: () -> Unit) {
     val count = Downloads.tasks.size
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).clip(RoundedCornerShape(20.dp))
-            .background(Color(0xFFF5F5F0)).clickable(onClick = onClick).padding(16.dp),
+            .background(PinGray).clickable(onClick = onClick).padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(Icons.Outlined.Download, null)
         Column(Modifier.weight(1f).padding(start = 14.dp)) {
             Text("Downloading", fontSize = 17.sp, fontWeight = FontWeight.Bold)
-            Text(if (count == 0) "Nothing in progress" else "$count in progress or queued", fontSize = 13.sp, color = Color.Gray)
+            Text(if (count == 0) "Nothing in progress" else "$count in progress or queued", fontSize = 13.sp, color = Muted)
         }
         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
     }

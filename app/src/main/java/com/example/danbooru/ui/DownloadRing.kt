@@ -47,7 +47,7 @@ fun Modifier.downloadRing(id: Long, radius: Dp): Modifier {
         val width = 4.dp.toPx()
         full.roundedFromTop(size, radius.toPx(), width / 2)
         // faint track, which is all a queued download shows
-        drawPath(full, Color.Black.copy(alpha = 0.25f), style = Stroke(width))
+        drawPath(full, Muted.copy(alpha = 0.4f), style = Stroke(width))
         measure.setPath(full, false)
         val length = measure.length
         part.reset()

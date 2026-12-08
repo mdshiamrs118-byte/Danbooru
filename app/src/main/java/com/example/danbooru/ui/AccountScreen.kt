@@ -76,7 +76,8 @@ private val infoKeys = listOf(
 
 @Composable
 fun AccountScreen(
-    onLogin: () -> Unit, onSaved: () -> Unit, onFavorites: () -> Unit, onDownloading: () -> Unit, onSettings: () -> Unit,
+    onLogin: () -> Unit, onSaved: () -> Unit, onFavorites: () -> Unit, onDownloading: () -> Unit, onTheme: () -> Unit,
+    onSettings: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     var refreshing by remember { mutableStateOf(false) }
@@ -110,7 +111,7 @@ fun AccountScreen(
 
         Column(
             Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp))
-                .background(Color(0xFFF5F5F0)).padding(16.dp)
+                .background(PinGray).padding(16.dp)
         ) {
             if (Session.loggedIn) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -119,14 +120,14 @@ fun AccountScreen(
                     }
                     Column(Modifier.padding(start = 12.dp)) {
                         Text(Session.name ?: "", fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                        Text(Session.level, color = Color.Gray)
+                        Text(Session.level, color = Muted)
                     }
                 }
             } else {
                 Text("You're not logged in", fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 Text(
                     "Log in or sign up to search with more tags and favorite posts.",
-                    Modifier.padding(top = 4.dp, bottom = 12.dp), color = Color.Gray,
+                    Modifier.padding(top = 4.dp, bottom = 12.dp), color = Muted,
                 )
                 Button(
                     onClick = onLogin,
@@ -151,6 +152,7 @@ fun AccountScreen(
         }
 
         DownloadingRow(onDownloading)
+        ThemeRow(onTheme)
 
         if (Session.loggedIn && p != null) {
             SectionTitle("Account info")
@@ -184,7 +186,7 @@ fun AccountScreen(
 @Composable
 private fun BoardCard(title: String, subtitle: String, posts: List<Post>, onClick: () -> Unit, modifier: Modifier) {
     Column(modifier.clickable(onClick = onClick)) {
-        Row(Modifier.fillMaxWidth().height(150.dp).clip(RoundedCornerShape(16.dp)).background(Color(0xFFF2F2F2))) {
+        Row(Modifier.fillMaxWidth().height(150.dp).clip(RoundedCornerShape(16.dp)).background(PinGray)) {
             Thumb(posts.getOrNull(0), Modifier.weight(2f).fillMaxHeight())
             Spacer(Modifier.width(2.dp))
             Column(Modifier.weight(1f).fillMaxHeight()) {
@@ -194,7 +196,7 @@ private fun BoardCard(title: String, subtitle: String, posts: List<Post>, onClic
             }
         }
         Text(title, Modifier.padding(start = 4.dp, top = 6.dp), fontSize = 17.sp, fontWeight = FontWeight.Bold)
-        Text(subtitle, Modifier.padding(start = 4.dp), fontSize = 13.sp, color = Color.Gray)
+        Text(subtitle, Modifier.padding(start = 4.dp), fontSize = 13.sp, color = Muted)
     }
 }
 
@@ -208,13 +210,13 @@ private fun Thumb(p: Post?, modifier: Modifier) {
             modifier = modifier,
         )
     } else {
-        Box(modifier.background(Color(0xFFE9E9E9)))
+        Box(modifier.background(PinGray))
     }
 }
 
 @Composable
 private fun SectionTitle(text: String) {
-    Text(text, Modifier.padding(start = 24.dp, top = 24.dp, bottom = 8.dp), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.Gray)
+    Text(text, Modifier.padding(start = 24.dp, top = 24.dp, bottom = 8.dp), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Muted)
 }
 
 @Composable
