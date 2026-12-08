@@ -153,6 +153,7 @@ fun AccountScreen(
 
         DownloadingRow(onDownloading)
         ThemeRow(onTheme)
+        BackupSection()
 
         if (Session.loggedIn && p != null) {
             SectionTitle("Account info")

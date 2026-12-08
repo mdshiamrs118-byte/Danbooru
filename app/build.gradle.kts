@@ -13,7 +13,8 @@ android {
         minSdk = 26
         targetSdk = 34
         // grows with every GitHub build so each APK installs over the previous one
-        versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
+        // offset so this build always counts as newer than the installed one
+        versionCode = 100000 + (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1)
         versionName = "0.1"
     }
     signingConfigs {
