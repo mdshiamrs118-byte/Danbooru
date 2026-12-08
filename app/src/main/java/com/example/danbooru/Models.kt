@@ -87,23 +87,35 @@ fun asPostQuery(query: String): String {
 }
 
 /**
- * Copies [input] to [output], reporting 0..1 each time the whole percent changes.
- * When [total] is unknown (0 or less) nothing is reported.
+ * Copies [input] to [output], reporting the bytes written so far at most every 100 ms,
+ * and once more at the end.
  */
-fun copyWithProgress(input: java.io.InputStream, output: java.io.OutputStream, total: Long, onProgress: (Float) -> Unit) {
+fun copyWithProgress(
+    input: java.io.InputStream,
+    output: java.io.OutputStream,
+    clock: () -> Long = System::currentTimeMillis,
+    onProgress: (Long) -> Unit,
+) {
     val buffer = ByteArray(16 * 1024)
     var done = 0L
-    var last = -1
+    var reportedAt = 0L
+    var reported = -1L
     while (true) {
         val n = input.read(buffer)
         if (n < 0) break
         output.write(buffer, 0, n)
         done += n
-        if (total > 0) {
-            val percent = (done * 100 / total).toInt().coerceAtMost(100)
-            if (percent != last) { last = percent; onProgress(percent / 100f) }
-        }
+        val now = clock()
+        if (now - reportedAt >= 100) { reportedAt = now; reported = done; onProgress(done) }
     }
+    if (reported != done) onProgress(done)
+}
+
+/** 850 B, 850 KB, 1.2 MB */
+fun formatBytes(bytes: Long): String = when {
+    bytes < 1024 -> "$bytes B"
+    bytes < 1024 * 1024 -> "${bytes / 1024} KB"
+    else -> String.format(java.util.Locale.US, "%.1f MB", bytes / 1048576.0)
 }
 
 fun String.tagList(): List<String> = split(' ').filter { it.isNotBlank() }

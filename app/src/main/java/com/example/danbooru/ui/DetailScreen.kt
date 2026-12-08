@@ -1,5 +1,6 @@
 package com.example.danbooru.ui
 
+import com.example.danbooru.Downloads
 import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -133,6 +134,7 @@ fun DetailScreen(
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxWidth().aspectRatio(post.ratio)
                                 .graphicsLayer { translationX = dx.value }
+                                .downloadRing(post.id, 28.dp)
                                 .clip(RoundedCornerShape(28.dp)).background(PinGray)
                                 .pointerInput(post.id) {
                                     detectHorizontalDragGestures(
@@ -164,7 +166,10 @@ fun DetailScreen(
                             IconButton(onClick = { Actions.share(ctx, post) }) { Icon(Icons.Outlined.Share, "Share") }
                             IconButton(onClick = { onMore(post) }) { Icon(Icons.Filled.MoreHoriz, "More") }
                             Spacer(Modifier.weight(1f))
-                            DownloadButton(saved = saved, progress = Library.progress[post.id]) { Actions.download(ctx, post) }
+                            val task = Downloads.task(post.id)
+                            DownloadButton(saved = saved, progress = task?.fraction, queued = task?.running == false) {
+                                Actions.download(ctx, post)
+                            }
                         }
                         Text(post.title, Modifier.padding(horizontal = 12.dp), fontSize = 24.sp, fontWeight = FontWeight.Bold)
                         val sub = listOf(post.character, post.copyright).filter { it.isNotBlank() }

@@ -125,6 +125,7 @@ fun PostSheet(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.align(Alignment.Center).height(200.dp).widthIn(max = 260.dp)
                         .aspectRatio(post.ratio, matchHeightConstraintsFirst = true)
+                        .downloadRing(post.id, 16.dp)
                         .clip(RoundedCornerShape(16.dp)).background(PinGray),
                 )
                 IconButton(onClick = onDismiss, modifier = Modifier.align(Alignment.TopStart)) {

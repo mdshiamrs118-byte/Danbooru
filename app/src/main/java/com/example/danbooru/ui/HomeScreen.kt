@@ -292,7 +292,8 @@ fun PinCard(post: Post, onOpen: (Post) -> Unit, onMore: (Post) -> Unit) {
                 model = ImageRequest.Builder(ctx).data(Library.file(post.id) ?: post.gridUrl).crossfade(true).build(),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxWidth().aspectRatio(post.ratio).clip(RoundedCornerShape(16.dp)).background(PinGray),
+                modifier = Modifier.fillMaxWidth().aspectRatio(post.ratio).downloadRing(post.id, 16.dp)
+                    .clip(RoundedCornerShape(16.dp)).background(PinGray),
             )
             if (selecting) {
                 if (selected) {

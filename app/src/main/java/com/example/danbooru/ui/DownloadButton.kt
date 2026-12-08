@@ -66,7 +66,7 @@ private enum class Phase { Idle, Loading, Saved }
  * -1 while the size is unknown, else 0..1.
  */
 @Composable
-fun DownloadButton(saved: Boolean, progress: Float?, onClick: () -> Unit) {
+fun DownloadButton(saved: Boolean, progress: Float?, queued: Boolean = false, onClick: () -> Unit) {
     val fill = remember { Animatable(0f) }
     // stays true a moment after a download ends, so even a very fast one is seen filling up
     var filling by remember { mutableStateOf(progress != null) }
@@ -131,7 +131,7 @@ fun DownloadButton(saved: Boolean, progress: Float?, onClick: () -> Unit) {
                     Label("Saved", Color.Black)
                 }
                 Phase.Loading -> Box(Modifier.size(width = 148.dp, height = 42.dp)) {
-                    Filling(fraction = fill.value, unknownSize = progress != null && progress < 0f)
+                    Filling(fraction = fill.value, unknownSize = progress != null && progress < 0f, queued = queued)
                 }
             }
         }
@@ -139,13 +139,13 @@ fun DownloadButton(saved: Boolean, progress: Float?, onClick: () -> Unit) {
 }
 
 @Composable
-private fun Filling(fraction: Float, unknownSize: Boolean) {
+private fun Filling(fraction: Float, unknownSize: Boolean, queued: Boolean) {
     val shine by rememberInfiniteTransition(label = "shine").animateFloat(
         initialValue = 0f, targetValue = 1f,
         animationSpec = infiniteRepeatable(tween(1100, easing = LinearEasing), RepeatMode.Restart),
         label = "shine",
     )
-    val text = if (unknownSize) "Loading…" else "${(fraction * 100).toInt().coerceIn(0, 100)}%"
+    val text = if (queued) "Queued" else if (unknownSize) "Loading…" else "${(fraction * 100).toInt().coerceIn(0, 100)}%"
 
     // red text on the pale track
     Box(Modifier.size(width = 148.dp, height = 42.dp), Alignment.Center) { Label(text, PinRed) }

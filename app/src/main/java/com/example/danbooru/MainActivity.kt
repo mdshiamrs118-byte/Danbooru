@@ -1,5 +1,6 @@
 package com.example.danbooru
 
+import com.example.danbooru.ui.DownloadsScreen
 import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import android.graphics.Color as AColor
 import android.os.Bundle
@@ -89,7 +90,7 @@ fun App() {
     val history = remember { HistoryStore(ctx.applicationContext) }
     var tab by remember { mutableIntStateOf(0) }                 // 0 Home, 1 Search, 2 Account
     var homeTop by remember { mutableIntStateOf(0) }             // +1 each time Home is tapped while on Home
-    var page by remember { mutableStateOf<String?>(null) }       // "saved" | "login" | "settings" | "tags" overlay
+    var page by remember { mutableStateOf<String?>(null) }       // "saved" | "downloads" | "login" | "settings" | "tags" overlay
     val stack = remember { mutableStateListOf<Open>() }          // last = on screen
     val feeds = remember { mutableMapOf<Long, RelatedFeed>() }
     var sheet by remember { mutableStateOf<Post?>(null) }        // post whose 3-dot menu is open
@@ -164,6 +165,7 @@ fun App() {
                 onFavorites = {
                     Session.name?.let { vm.search("ordfav:${it.replace(' ', '_')}"); tab = 0 }
                 },
+                onDownloading = { page = "downloads" },
                 onSettings = { page = "settings" },
             )
         }
@@ -185,6 +187,10 @@ fun App() {
                     onOpen = { stack.add(Open(it, Library.posts, {})) },
                     onMore = { sheet = it },
                 )
+            }
+            "downloads" -> {
+                BackHandler { page = null }
+                DownloadsScreen(onBack = { page = null })
             }
             "settings" -> {
                 BackHandler { page = null }

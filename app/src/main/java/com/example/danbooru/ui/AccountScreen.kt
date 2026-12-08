@@ -75,7 +75,9 @@ private val infoKeys = listOf(
 )
 
 @Composable
-fun AccountScreen(onLogin: () -> Unit, onSaved: () -> Unit, onFavorites: () -> Unit, onSettings: () -> Unit) {
+fun AccountScreen(
+    onLogin: () -> Unit, onSaved: () -> Unit, onFavorites: () -> Unit, onDownloading: () -> Unit, onSettings: () -> Unit,
+) {
     val scope = rememberCoroutineScope()
     var refreshing by remember { mutableStateOf(false) }
     var favPosts by remember { mutableStateOf<List<Post>>(emptyList()) }
@@ -147,6 +149,8 @@ fun AccountScreen(onLogin: () -> Unit, onSaved: () -> Unit, onFavorites: () -> U
                 Modifier.weight(1f),
             )
         }
+
+        DownloadingRow(onDownloading)
 
         if (Session.loggedIn && p != null) {
             SectionTitle("Account info")

@@ -66,6 +66,9 @@ fun SettingsScreen(history: HistoryStore, onBack: () -> Unit, onRecommendations:
                 SwitchRow(label, null, AppSettings.allows(r)) { AppSettings.toggleRating(r) }
             }
 
+            Header("Downloads")
+            DownloadLimit()
+
             Header("Slideshow")
             Text("Time per image", Modifier.padding(horizontal = 24.dp, vertical = 6.dp), fontSize = 17.sp)
             Row(Modifier.padding(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -34,6 +34,8 @@ object AppSettings {
     var exploreChips by mutableStateOf(true)     // show a few random "explore" tags in the top bar
         private set
 
+    var maxDownloads by mutableIntStateOf(3)     // images downloading at the same time (1-6)
+        private set
     var tagColumns by mutableIntStateOf(1)       // Tags page columns (1-4)
         private set
     var tagEndless by mutableStateOf(true)       // endless scrolling on the Tags page
@@ -54,6 +56,7 @@ object AppSettings {
         useFavorites = prefs.getBoolean("use_favorites", true)
         useSearch = prefs.getBoolean("use_search", true)
         if (!useSaved && !useFavorites && !useSearch) useSaved = true
+        maxDownloads = prefs.getInt("max_downloads", 3).coerceIn(1, 6)
         tagColumns = prefs.getInt("tag_columns", 1).coerceIn(1, 4)
         tagEndless = prefs.getBoolean("tag_endless", true)
     }
@@ -61,6 +64,7 @@ object AppSettings {
     fun allows(rating: String) = rating in ratings
 
     fun changeColumns(v: Int) { columns = v; prefs.edit().putInt("columns", v).apply() }
+    fun changeMaxDownloads(v: Int) { maxDownloads = v.coerceIn(1, 6); prefs.edit().putInt("max_downloads", maxDownloads).apply() }
     fun changeTagColumns(v: Int) { tagColumns = v; prefs.edit().putInt("tag_columns", v).apply() }
     fun changeTagEndless(v: Boolean) { tagEndless = v; prefs.edit().putBoolean("tag_endless", v).apply() }
     fun changeEndless(v: Boolean) { endless = v; prefs.edit().putBoolean("endless", v).apply() }

@@ -7,7 +7,6 @@ import android.os.Environment
 import android.provider.MediaStore
 import android.widget.Toast
 import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -33,8 +32,6 @@ object Library {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     val posts = mutableStateListOf<Post>()
-    /** Running downloads: post id -> 0..1, or -1 while the size is unknown. */
-    val progress = mutableStateMapOf<Long, Float>()
 
     /** The popup at the top of the screen. [id] changes every time, so the same text can show again. */
     data class Notice(val id: Int, val text: String)
@@ -48,6 +45,7 @@ object Library {
     fun init(ctx: Context) {
         if (::dir.isInitialized) return
         app = ctx.applicationContext
+        Downloads.worker = ::fetch
         dir = File(app.filesDir, "saved").apply { mkdirs() }
         val metas = dir.listFiles { f -> f.extension == "json" }.orEmpty().sortedByDescending { it.lastModified() }
         for (m in metas) {
@@ -65,46 +63,52 @@ object Library {
 
     fun save(p: Post) {
         if (files.containsKey(p.id)) { popup("Already downloaded"); return }
-        if (p.id in progress) return
         if (url(p) == null) { toast("No file link for this post"); return }
-        progress[p.id] = -1f
-        scope.launch {
-            if (fetch(p)) {
+        val added = enqueue(p) { ok ->
+            if (ok) {
                 Interests.likesChanged()
                 popup("Image downloaded!")
             } else toast("Download failed")
         }
+        if (!added) popup("Already in downloads")
     }
 
-    /** Downloads the ones not saved yet, one after another, with a single popup at the end. */
+    /** Queues the ones not saved yet, with a single popup when the last of them is finished. */
     fun saveAll(list: List<Post>) {
-        val todo = list.filter { !files.containsKey(it.id) && it.id !in progress }
+        val todo = list.filter { !files.containsKey(it.id) && Downloads.task(it.id) == null }
         if (todo.isEmpty()) {
-            popup(if (list.all { files.containsKey(it.id) }) "Already downloaded" else "Still downloading")
+            popup(if (list.all { files.containsKey(it.id) }) "Already downloaded" else "Already in downloads")
             return
         }
-        todo.forEach { progress[it.id] = -1f }
-        scope.launch {
-            var ok = 0
-            for (p in todo) if (fetch(p)) ok++
-            val failed = todo.size - ok
-            if (ok > 0) Interests.likesChanged()
-            val images = if (ok == 1) "image" else "images"
-            popup(if (failed == 0) "$ok $images downloaded!" else "$ok downloaded, $failed failed")
+        var left = todo.size
+        var ok = 0
+        todo.forEach { p ->
+            enqueue(p) { success ->
+                if (success) ok++
+                if (--left == 0) {
+                    val failed = todo.size - ok
+                    if (ok > 0) Interests.likesChanged()
+                    val images = if (ok == 1) "image" else "images"
+                    popup(if (failed == 0) "$ok $images downloaded!" else "$ok downloaded, $failed failed")
+                }
+            }
         }
     }
+
+    // the post's file size only describes the original file
+    private fun enqueue(p: Post, finished: (Boolean) -> Unit) =
+        Downloads.add(p, if (p.fileUrl != null) p.fileSize else 0, finished)
 
     private fun url(p: Post) = p.fileUrl ?: p.largeUrl
 
-    /** Downloads one post whose entry is already in [progress]. */
-    private suspend fun fetch(p: Post): Boolean {
+    /** Downloads one post; run by the queue. */
+    private suspend fun fetch(p: Post, onProgress: (Long, Long) -> Unit): Boolean {
         val url = url(p)
         val ext = p.ext.ifBlank { "jpg" }
         val img = File(dir, "${p.id}.$ext")
         try {
             if (url == null) return false
-            // the post's file size only describes the original file
-            DanbooruApi.download(url, img, if (url == p.fileUrl) p.fileSize else 0) { progress[p.id] = it }
+            DanbooruApi.download(url, img, if (url == p.fileUrl) p.fileSize else 0, onProgress)
             File(dir, "${p.id}.json").writeText(json.encodeToString(p))
             if (AppSettings.galleryCopy) withContext(Dispatchers.IO) { runCatching { exportToGallery(img, "post-${p.id}.$ext", ext) } }
             files[p.id] = img
@@ -115,8 +119,6 @@ object Library {
         } catch (e: Exception) {
             img.delete()
             return false
-        } finally {
-            progress.remove(p.id)
         }
     }
 
