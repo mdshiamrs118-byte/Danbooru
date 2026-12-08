@@ -8,10 +8,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
-import kotlin.math.pow
 import kotlin.random.Random
 
 /** One recommendation tag. [category]: 0 general, 1 artist, 3 copyright, 4 character, 5 meta. */
@@ -19,25 +20,32 @@ import kotlin.random.Random
 data class Interest(
     val tag: String,
     val category: Int = 0,
-    val score: Double = 0.0,          // learned from activity
+    val score: Double = 0.0,          // 0..1, strength learned from saved / favorite images
     val intensity: Int = 2,           // 1..5, how much of this tag you get
     val userSet: Boolean = false,     // intensity was set by you, so learning no longer changes it
     val enabled: Boolean = true,
     val manual: Boolean = false,      // added by you
+    val searches: Int = 0,            // times you searched it
 )
 
 /**
- * What you like. Grows from favorites, downloads and searches, or by hand.
- * Priority is character > artist > copyright; general tags count much less.
+ * What you like. Worked out from your saved images and favorites (see [Recommender]) plus searches,
+ * or set by hand. No tag type has priority over another.
  */
 object Interests {
     private lateinit var prefs: SharedPreferences
     private val json = Json { ignoreUnknownKeys = true; coerceInputValues = true }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val lock = Mutex()
 
     val items = mutableStateListOf<Interest>()
     /** A few random popular tags for variety (top bar and For You). */
     val explore = mutableStateListOf<String>()
+
+    private val removed = HashSet<String>()        // tags you deleted: learning does not bring them back
+    private val ignoredPosts = HashSet<Long>()     // images from before a reset: no longer learned from
+    private val siteCounts = HashMap<String, Long>()
+    private var lastBuild: List<Long>? = null
 
     fun init(ctx: Context) {
         if (::prefs.isInitialized) return
@@ -45,44 +53,103 @@ object Interests {
         prefs.getString("interests", null)?.let { s ->
             runCatching { items.addAll(json.decodeFromString<List<Interest>>(s)) }
         }
+        removed.addAll(prefs.getStringSet("reco_removed", null).orEmpty())
+        prefs.getStringSet("reco_ignored", null).orEmpty().forEach { v -> v.toLongOrNull()?.let { ignoredPosts.add(it) } }
+        // tags learned by the old scoring are dropped once; your own tags stay
+        if (prefs.getInt("reco_version", 1) < 2) {
+            items.removeAll { !it.manual && !it.userSet }
+            for (i in items.indices) items[i] = items[i].copy(score = 0.0)
+            prefs.edit().putInt("reco_version", 2).apply()
+            save()
+        }
     }
 
-    private fun save() { prefs.edit().putString("interests", json.encodeToString(items.toList())).apply() }
+    private fun save() {
+        prefs.edit()
+            .putString("interests", json.encodeToString(items.toList()))
+            .putStringSet("reco_removed", removed.toSet())
+            .putStringSet("reco_ignored", ignoredPosts.map { it.toString() }.toSet())
+            .apply()
+    }
 
-    fun catMult(c: Int): Double = when (c) { 4 -> 3.0; 1 -> 2.0; 3 -> 1.5; 5 -> 0.1; else -> 0.4 }
     fun catName(c: Int): String = when (c) { 4 -> "Character"; 1 -> "Artist"; 3 -> "Copyright"; 5 -> "Meta"; else -> "General" }
-    fun weight(i: Interest): Double = i.intensity.toDouble().pow(2) * catMult(i.category)
-    private fun scoreToIntensity(s: Double) = when { s < 3 -> 1; s < 8 -> 2; s < 16 -> 3; s < 30 -> 4; else -> 5 }
 
-    private fun bump(tag: String, cat: Int, delta: Double) {
-        val t = tag.trim()
-        if (t.isEmpty()) return
-        val i = items.indexOfFirst { it.tag == t }
-        if (i >= 0) {
-            val c = items[i]
-            val s = c.score + delta
-            items[i] = c.copy(score = s, intensity = if (c.userSet) c.intensity else scoreToIntensity(s))
-        } else {
-            items.add(Interest(t, cat, delta, scoreToIntensity(delta)))
+    /** 0..1. Your own setting wins; otherwise the stronger of liked images and searches. */
+    fun weight(i: Interest): Double =
+        if (i.userSet) (i.intensity / 5.0) * (i.intensity / 5.0)
+        else maxOf(i.score, minOf(0.6, 0.15 * i.searches), 0.04)
+
+    private fun intensityFor(w: Double) = kotlin.math.ceil(w * 5).toInt().coerceIn(1, 5)
+
+    /** The images the profile is built from, newest first, according to the two source toggles. */
+    private fun likes(): List<Post> {
+        val saved = if (AppSettings.useSaved) Library.posts.toList() else emptyList()
+        val favs = if (AppSettings.useFavorites) Favorites.posts.toList() else emptyList()
+        // both lists are newest first: take turns so neither source is treated as older
+        val mixed = ArrayList<Post>(saved.size + favs.size)
+        for (i in 0 until maxOf(saved.size, favs.size)) {
+            saved.getOrNull(i)?.let { mixed.add(it) }
+            favs.getOrNull(i)?.let { mixed.add(it) }
+        }
+        return mixed.distinctBy { it.id }.filter { it.id !in ignoredPosts }
+    }
+
+    /**
+     * Recalculates the learned tags. [force] is for explicit actions (a source toggle, a reset);
+     * otherwise nothing changes while "Learn from my activity" is off.
+     */
+    suspend fun rebuild(force: Boolean = false) {
+        if (AppSettings.useFavorites) Favorites.sync()
+        lock.withLock {
+            if (!AppSettings.learn && !force) return
+            val likes = likes()
+            val ids = likes.map { it.id }
+            if (!force && ids == lastBuild) return
+
+            var complete = true
+            val missing = Recommender.candidateTags(likes).filter { it !in siteCounts && ',' !in it }
+            for (chunk in missing.chunked(50)) {
+                try {
+                    siteCounts.putAll(DanbooruApi.tagCounts(chunk))
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    complete = false      // use guessed shares now and try again next time
+                    break
+                }
+            }
+
+            // read the likes again: they may have changed while the counts were loading
+            val now = likes()
+            applyLearned(Recommender.profile(now, siteCounts))
+            lastBuild = if (complete) now.map { it.id } else null
         }
     }
 
-    private fun trim() {
-        while (items.size > 80) {
-            val victim = items.filter { !it.manual && !it.userSet }.minByOrNull { it.score } ?: break
-            items.remove(victim)
+    private fun applyLearned(learned: List<Learned>) {
+        val byTag = learned.filter { it.tag !in removed }.associateBy { it.tag }
+        val next = ArrayList<Interest>()
+        for (old in items) {
+            val l = byTag[old.tag]
+            val s = l?.strength ?: 0.0
+            val keep = l != null || old.manual || old.userSet || !old.enabled || old.searches > 0
+            if (!keep) continue
+            val n = old.copy(score = s, category = l?.category ?: old.category)
+            next.add(if (n.userSet) n else n.copy(intensity = intensityFor(weight(n))))
+        }
+        val have = next.map { it.tag }.toSet()
+        byTag.values.filter { it.tag !in have }.forEach {
+            next.add(Interest(it.tag, it.category, it.strength, intensityFor(it.strength)))
+        }
+        if (next != items.toList()) {
+            items.clear()
+            items.addAll(next)
+            save()
         }
     }
 
-    /** A favorite (base 5) or download (base 4) of [post] teaches the app its tags. */
-    fun learn(post: Post, base: Double) {
-        if (!AppSettings.learn) return
-        post.character.tagList().take(3).forEach { bump(it, 4, base * 3.0) }
-        post.artist.tagList().take(2).forEach { bump(it, 1, base * 2.0) }
-        post.copyright.tagList().take(2).forEach { bump(it, 3, base * 1.5) }
-        post.general.tagList().take(3).forEach { bump(it, 0, base * 0.3) }
-        trim(); save()
-    }
+    /** Call after saving, deleting, favoriting or unfavoriting. */
+    fun likesChanged() { scope.launch { rebuild() } }
 
     /** Searching a tag teaches the app too. The tag's category is looked up first. */
     fun noteSearch(query: String) {
@@ -96,34 +163,53 @@ object Interests {
                 } catch (e: Exception) {
                     null
                 }
-                if (cat != null) { bump(t, cat, 3.0 * catMult(cat)); trim(); save() }
+                if (cat == null) return@launch
+                removed.remove(t)
+                val i = items.indexOfFirst { it.tag == t }
+                val n = if (i >= 0) items[i].copy(searches = items[i].searches + 1) else Interest(t, cat, searches = 1)
+                val done = if (n.userSet) n else n.copy(intensity = intensityFor(weight(n)))
+                if (i >= 0) items[i] = done else items.add(done)
+                trimSearches()
+                save()
             }
         }
     }
 
-    /** "See more like this": the post's highest-priority tags go to the highest intensity. Returns those tags. */
+    private fun trimSearches() {
+        fun searchOnly(i: Interest) = !i.manual && !i.userSet && i.enabled && i.score == 0.0
+        while (items.count(::searchOnly) > 20) items.remove(items.filter(::searchOnly).minBy { it.searches })
+    }
+
+    /**
+     * "See more like this": raises one character, artist, series and general tag of the post.
+     * The general tag is the one you already like most. Returns those tags.
+     */
     fun seeMore(post: Post): List<String> {
-        val picks: List<Pair<String, Int>> = listOf(
-            post.character.tagList().take(3).map { it to 4 },
-            post.artist.tagList().take(2).map { it to 1 },
-            post.copyright.tagList().take(2).map { it to 3 },
-            post.general.tagList().take(3).map { it to 0 },
-        ).firstOrNull { it.isNotEmpty() } ?: return emptyList()
+        val known = items.associate { it.tag to weight(it) }
+        fun pick(tags: String) = tags.tagList().maxByOrNull { known[it] ?: 0.0 }
+        val picks = listOfNotNull(
+            pick(post.character)?.let { it to 4 },
+            pick(post.artist)?.let { it to 1 },
+            pick(post.copyright)?.let { it to 3 },
+            pick(post.general)?.takeIf { it in known }?.let { it to 0 },
+        )
         for ((tag, cat) in picks) {
+            removed.remove(tag)
             val i = items.indexOfFirst { it.tag == tag }
-            if (i >= 0) items[i] = items[i].copy(intensity = 5, userSet = true, enabled = true)
-            else items.add(Interest(tag, cat, 0.0, 5, userSet = true))
+            if (i >= 0) items[i] = items[i].copy(intensity = maxOf(4, minOf(5, items[i].intensity + 1)), userSet = true, enabled = true)
+            else items.add(Interest(tag, cat, intensity = 4, userSet = true))
         }
-        trim(); save()
+        save()
         return picks.map { it.first }
     }
 
     fun add(tag: String, category: Int) {
         val t = tag.trim()
         if (t.isEmpty()) return
+        removed.remove(t)
         val i = items.indexOfFirst { it.tag == t }
         if (i >= 0) items[i] = items[i].copy(enabled = true, manual = true, userSet = true)
-        else items.add(Interest(t, category, 0.0, 3, userSet = true, manual = true))
+        else items.add(Interest(t, category, intensity = 3, userSet = true, manual = true))
         save()
     }
 
@@ -137,20 +223,33 @@ object Interests {
         if (i >= 0) { items[i] = items[i].copy(enabled = !items[i].enabled); save() }
     }
 
-    fun remove(tag: String) { items.removeAll { it.tag == tag }; save() }
-    fun removeLearned() { items.removeAll { !it.manual && !it.userSet }; save() }
-    fun clearAll() { items.clear(); save() }
+    fun remove(tag: String) { items.removeAll { it.tag == tag }; removed.add(tag); save() }
+
+    private fun forgetLikes() {
+        Library.posts.forEach { ignoredPosts.add(it.id) }
+        Favorites.posts.forEach { ignoredPosts.add(it.id) }
+        lastBuild = null
+    }
+
+    /** Starts learning afresh: current images and searches stop counting. */
+    fun removeLearned() {
+        forgetLikes()
+        items.removeAll { !it.manual && !it.userSet }
+        for (i in items.indices) items[i] = items[i].copy(score = 0.0, searches = 0)
+        save()
+    }
+
+    fun clearAll() { forgetLikes(); items.clear(); removed.clear(); save() }
 
     /** Top-bar tags: your strongest interests first. */
     fun chipTags(): List<String> =
-        items.filter { it.enabled }.sortedWith(compareByDescending<Interest> { weight(it) }.thenByDescending { it.score })
-            .take(8).map { it.tag }
+        items.filter { it.enabled }.sortedByDescending { weight(it) }.take(8).map { it.tag }
 
     /** Tags the For You feed draws from. With nothing learned yet it falls back to popular posts. */
     fun pool(): List<Interest> =
-        items.filter { it.enabled }.ifEmpty { listOf(Interest("order:rank", 0, 0.0, 3)) }
+        items.filter { it.enabled }.ifEmpty { listOf(Interest("order:rank", intensity = 3)) }
 
-    /** Picks up to [k] interests at random, more intense and higher priority ones more often. */
+    /** Picks up to [k] interests at random, stronger ones more often. */
     fun pick(pool: List<Interest>, k: Int): List<Interest> {
         val rest = pool.toMutableList()
         val out = mutableListOf<Interest>()

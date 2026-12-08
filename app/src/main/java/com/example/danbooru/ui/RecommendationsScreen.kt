@@ -46,6 +46,7 @@ import com.example.danbooru.DanbooruApi
 import com.example.danbooru.Interest
 import com.example.danbooru.Interests
 import com.example.danbooru.Library
+import com.example.danbooru.Session
 import com.example.danbooru.TagSuggestion
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -98,14 +99,24 @@ fun RecommendationsScreen(onBack: () -> Unit) {
         }
         LazyColumn(Modifier.weight(1f), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 40.dp)) {
             item {
-                SwitchRow("Learn from my activity", "Favorites, downloads and searches add and strengthen tags", AppSettings.learn) {
+                SwitchRow("Use saved images", "${Library.posts.size} saved images shape For You", AppSettings.useSaved) {
+                    AppSettings.changeUseSaved(it)
+                }
+                SwitchRow(
+                    "Use favorite images",
+                    if (Session.loggedIn) "Your newest Danbooru favorites shape For You" else "Log in to use your Danbooru favorites",
+                    AppSettings.useFavorites,
+                ) {
+                    AppSettings.changeUseFavorites(it)
+                }
+                SwitchRow("Learn from my activity", "Update tags when you save, favorite or search", AppSettings.learn) {
                     AppSettings.changeLearn(it)
                 }
                 SwitchRow("Explore tags", "Show a few random popular tags for variety in the top bar and For You", AppSettings.exploreChips) {
                     AppSettings.changeExploreChips(it)
                 }
                 Text(
-                    "Priority: character, then artist, then copyright. General tags count much less. Higher intensity means more of that tag in For You.",
+                    "Tags that appear in your images far more than on Danbooru overall rank highest, whatever their type. Higher intensity means more of that tag in For You.",
                     Modifier.padding(horizontal = 24.dp, vertical = 8.dp), fontSize = 13.sp, color = Color.Gray,
                 )
                 OutlinedTextField(
@@ -138,7 +149,7 @@ fun RecommendationsScreen(onBack: () -> Unit) {
                 )
                 if (Interests.items.isEmpty()) {
                     Text(
-                        "Nothing yet. Favorite or download images, search, or add tags above.",
+                        "Nothing yet. Save or favorite a few images, search, or add tags above.",
                         Modifier.padding(horizontal = 24.dp, vertical = 8.dp), color = Color.Gray,
                     )
                 }

@@ -39,6 +39,8 @@ class FeedViewModel : ViewModel() {
     private val tagPages = HashMap<String, Int>()
     private val exhausted = HashSet<String>()
     private var forYouError: Exception? = null
+    private val buffer = LinkedHashMap<Long, Post>()   // fetched for For You but not shown yet
+    private val seen = LinkedHashSet<Long>()           // shown in For You before; ranked lower after a refresh
 
     init { refresh() }
 
@@ -71,6 +73,7 @@ class FeedViewModel : ViewModel() {
         refreshing = true
         tagPages.clear()
         exhausted.clear()
+        buffer.clear()
         load(replace = true)
     }
 
@@ -117,30 +120,72 @@ class FeedViewModel : ViewModel() {
     }
 
     /**
-     * For You: a few of your tags are drawn at random (stronger intensity and higher priority = drawn more often)
-     * and each gives more posts the higher its intensity is. Sometimes a random explore tag is mixed in.
+     * For You: posts are collected for a few of your tags (stronger tags are drawn more often),
+     * then every collected post is ranked against your whole profile.
      */
     private suspend fun fetchForYou(): List<Post> = coroutineScope {
+        Interests.rebuild()
         val pool = Interests.pool().filter { it.tag !in exhausted }
-        val picks = Interests.pick(pool, 4)
-        val extra = if (AppSettings.exploreChips && Random.nextFloat() < 0.3f)
+        val picks = Interests.pick(pool, 5)
+        val extra = if (AppSettings.exploreChips)
             Interests.explore.filter { it !in exhausted }.randomOrNull() else null
-        if (picks.isEmpty() && extra == null) {
-            endReached = true
+
+        val liked = HashSet<Long>()
+        Library.posts.forEach { liked.add(it.id) }
+        Favorites.posts.forEach { liked.add(it.id) }
+        val shown = if (refreshing) emptySet<Long>() else posts.mapTo(HashSet()) { it.id }
+        fun wanted(p: Post) = p.usable && AppSettings.allows(p.rating) && p.id !in liked && p.id !in shown
+
+        val jobs = picks.map { i -> async { fetchMixed(i.tag) } }
+        val extraJob = extra?.let { t -> async { fetchTag(t, t, 10) } }
+        jobs.awaitAll().flatten().filter(::wanted).forEach { buffer[it.id] = it }
+        val surprises = extraJob?.await().orEmpty().filter { wanted(it) && it.id !in buffer }.shuffled().take(3)
+
+        if (buffer.isEmpty() && surprises.isEmpty()) {
+            forYouError?.let { forYouError = null; throw it }
+            if (picks.all { it.tag in exhausted }) endReached = true
             return@coroutineScope emptyList<Post>()
         }
-        val jobs = picks.map { i -> async { fetchTag(i.tag, 8 + 6 * i.intensity) } } +
-            listOfNotNull(extra?.let { t -> async { fetchTag(t, 10) } })
-        val all = jobs.awaitAll().flatten().shuffled()
-        if (all.isEmpty()) forYouError?.let { forYouError = null; throw it }
-        all
+        forYouError = null
+
+        val weights = Interests.items.filter { it.enabled }.associate { it.tag to Interests.weight(it) }
+        val ranked = buffer.values.filter(::wanted)
+            .map { p -> p to Recommender.score(p, weights) + Random.nextDouble() * 0.35 - (if (p.id in seen) 1.0 else 0.0) }
+            .sortedByDescending { it.second }
+            .map { it.first }
+        val out = Recommender.diversify(ranked, 30).toMutableList()
+        out.forEach { buffer.remove(it.id) }
+        // keep the best of what is left for the next batch
+        val keep = ranked.filter { it.id in buffer }.take(150)
+        buffer.clear()
+        keep.forEach { buffer[it.id] = it }
+        // a few posts from outside your usual tags
+        surprises.forEach { out.add(Random.nextInt(out.size + 1), it) }
+        out.forEach { seen.add(it.id) }
+        while (seen.size > 1000) seen.remove(seen.first())
+        out
     }
 
-    private suspend fun fetchTag(tag: String, limit: Int): List<Post> {
-        val p = tagPages[tag] ?: 1
+    /** Alternates between the newest posts of a tag and its highest scored ones. */
+    private suspend fun fetchMixed(tag: String): List<Post> {
+        if (':' in tag) return fetchTag(tag, tag, 40)
+        val top = "$tag order:score"
+        val useTop = (tagPages[top] ?: 1) <= (tagPages[tag] ?: 1) && top !in exhausted
+        if (useTop) {
+            val r = fetchTag(top, top, 30)
+            if (r.isNotEmpty()) return r
+            exhausted.add(top)       // empty or too slow on the server: stay with newest
+        }
+        return fetchTag(tag, tag, 30)
+    }
+
+    /** [key] is marked exhausted when [query] has no more pages. */
+    private suspend fun fetchTag(query: String, key: String, limit: Int): List<Post> {
+        val p = tagPages[query] ?: 1
         return try {
-            val r = DanbooruApi.posts(tag, p, limit)
-            if (r.size < limit) exhausted.add(tag) else tagPages[tag] = p + 1
+            val r = DanbooruApi.posts(query, p, limit)
+            // a short page is normal (hidden posts); only an empty one means the end
+            if (r.isEmpty()) exhausted.add(key) else tagPages[query] = p + 1
             r
         } catch (e: CancellationException) {
             throw e

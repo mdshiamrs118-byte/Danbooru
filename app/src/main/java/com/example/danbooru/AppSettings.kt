@@ -25,6 +25,10 @@ object AppSettings {
         private set
     var learn by mutableStateOf(true)            // learn recommendation tags from favorites, downloads, searches
         private set
+    var useSaved by mutableStateOf(true)         // saved images shape For You
+        private set
+    var useFavorites by mutableStateOf(true)     // favorites shape For You (at least one of the two stays on)
+        private set
     var exploreChips by mutableStateOf(true)     // show a few random "explore" tags in the top bar
         private set
 
@@ -44,6 +48,9 @@ object AppSettings {
         galleryCopy = prefs.getBoolean("gallery_copy", true)
         learn = prefs.getBoolean("learn", true)
         exploreChips = prefs.getBoolean("explore_chips", true)
+        useSaved = prefs.getBoolean("use_saved", true)
+        useFavorites = prefs.getBoolean("use_favorites", true)
+        if (!useSaved && !useFavorites) useSaved = true
         tagColumns = prefs.getInt("tag_columns", 1).coerceIn(1, 4)
         tagEndless = prefs.getBoolean("tag_endless", true)
     }
@@ -57,6 +64,14 @@ object AppSettings {
     fun changeSlideSeconds(v: Int) { slideSeconds = v; prefs.edit().putInt("slide_seconds", v).apply() }
     fun changeSlideLoop(v: Boolean) { slideLoop = v; prefs.edit().putBoolean("slide_loop", v).apply() }
     fun changeLearn(v: Boolean) { learn = v; prefs.edit().putBoolean("learn", v).apply() }
+    /** Turning off the only active source switches the other one on. */
+    fun changeUseSaved(v: Boolean) = setSources(saved = v, favorites = if (!v && !useFavorites) true else useFavorites)
+    fun changeUseFavorites(v: Boolean) = setSources(saved = if (!v && !useSaved) true else useSaved, favorites = v)
+    private fun setSources(saved: Boolean, favorites: Boolean) {
+        useSaved = saved
+        useFavorites = favorites
+        prefs.edit().putBoolean("use_saved", saved).putBoolean("use_favorites", favorites).apply()
+    }
     fun changeExploreChips(v: Boolean) { exploreChips = v; prefs.edit().putBoolean("explore_chips", v).apply() }
     fun changeGalleryCopy(v: Boolean) { galleryCopy = v; prefs.edit().putBoolean("gallery_copy", v).apply() }
 

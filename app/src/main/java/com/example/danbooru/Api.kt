@@ -173,6 +173,19 @@ object DanbooruApi {
         }
     }
 
+    /** Number of posts of each of [names] (at most a few dozen at a time). */
+    suspend fun tagCounts(names: List<String>): Map<String, Long> = withContext(Dispatchers.IO) {
+        val url = BASE.toHttpUrl().newBuilder()
+            .addPathSegments("tags.json")
+            .addQueryParameter("search[name_comma]", names.joinToString(","))
+            .addQueryParameter("limit", names.size.toString())
+            .build()
+        client.newCall(Request.Builder().url(url).build()).execute().use { r ->
+            if (!r.isSuccessful) error("HTTP ${r.code}")
+            json.decodeFromString<List<TagRow>>(r.body!!.string()).associate { it.name to it.postCount }
+        }
+    }
+
     /** Category of an exact tag name (0 general, 1 artist, 3 copyright, 4 character, 5 meta), or null if unknown. */
     suspend fun tagCategory(name: String): Int? = withContext(Dispatchers.IO) {
         val url = BASE.toHttpUrl().newBuilder()

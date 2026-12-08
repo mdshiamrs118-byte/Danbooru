@@ -62,7 +62,7 @@ object Library {
                 if (AppSettings.galleryCopy) withContext(Dispatchers.IO) { runCatching { exportToGallery(img, "post-${p.id}.$ext", ext) } }
                 files[p.id] = img
                 posts.add(0, p)
-                Interests.learn(p, 4.0)
+                Interests.likesChanged()
                 toast("Saved")
             } catch (e: CancellationException) {
                 throw e
@@ -77,6 +77,7 @@ object Library {
         files.remove(p.id)?.delete()
         File(dir, "${p.id}.json").delete()
         posts.removeAll { it.id == p.id }
+        Interests.likesChanged()
     }
 
     private fun exportToGallery(file: File, name: String, ext: String) {

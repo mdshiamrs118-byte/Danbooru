@@ -58,6 +58,7 @@ class MainActivity : ComponentActivity() {
         Interests.init(this)
         Session.init(this)
         Library.init(this)
+        Favorites.init(this)
         val light = SystemBarStyle.light(AColor.TRANSPARENT, AColor.TRANSPARENT)
         enableEdgeToEdge(statusBarStyle = light, navigationBarStyle = light)
         setContent { PinTheme { App() } }
@@ -87,6 +88,7 @@ fun App() {
 
     LaunchedEffect(stack.isEmpty()) { if (stack.isEmpty()) feeds.clear() }
     LaunchedEffect(Unit) { Interests.loadExplore() }
+    LaunchedEffect(Session.loggedIn) { Interests.rebuild() }
 
     val homeState = rememberLazyStaggeredGridState()          // lives here so Home keeps its place when you visit other tabs
     var barsVisible by remember { mutableStateOf(true) }      // top bar + bottom buttons
@@ -107,6 +109,17 @@ fun App() {
     var lastRatings by remember { mutableStateOf(AppSettings.ratings) }
     LaunchedEffect(AppSettings.ratings) {
         if (AppSettings.ratings != lastRatings) { lastRatings = AppSettings.ratings; vm.refresh() }
+    }
+
+    // changing the For You sources reloads that feed with the new profile
+    val sources = AppSettings.useSaved to AppSettings.useFavorites
+    var lastSources by remember { mutableStateOf(sources) }
+    LaunchedEffect(sources) {
+        if (sources != lastSources) {
+            lastSources = sources
+            Interests.rebuild(force = true)
+            if (vm.forYou) vm.refresh()
+        }
     }
 
     Box(Modifier.fillMaxSize().background(Color.White)) {
