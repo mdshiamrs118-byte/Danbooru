@@ -88,7 +88,7 @@ fun App() {
 
     LaunchedEffect(stack.isEmpty()) { if (stack.isEmpty()) feeds.clear() }
     LaunchedEffect(Unit) { Interests.loadExplore() }
-    LaunchedEffect(Session.loggedIn) { Interests.rebuild() }
+    LaunchedEffect(Session.loggedIn, AppSettings.learn) { Interests.rebuild() }
 
     val homeState = rememberLazyStaggeredGridState()          // lives here so Home keeps its place when you visit other tabs
     var barsVisible by remember { mutableStateOf(true) }      // top bar + bottom buttons
@@ -112,7 +112,7 @@ fun App() {
     }
 
     // changing the For You sources reloads that feed with the new profile
-    val sources = AppSettings.useSaved to AppSettings.useFavorites
+    val sources = Triple(AppSettings.useSaved, AppSettings.useFavorites, AppSettings.useSearch)
     var lastSources by remember { mutableStateOf(sources) }
     LaunchedEffect(sources) {
         if (sources != lastSources) {

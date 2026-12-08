@@ -165,7 +165,7 @@ fun HomeScreen(
                     verticalItemSpacing = 6.dp,
                     modifier = Modifier.fillMaxSize(),
                 ) {
-                    if (vm.forYou && Interests.items.none { it.enabled }) {
+                    if (vm.forYou && Interests.visible().none { it.enabled }) {
                         item(span = StaggeredGridItemSpan.FullLine) {
                             Text(
                                 "Nothing learned yet, so this shows popular images. Favorite or download images, search, or add tags in Settings > Recommendations to shape it.",
@@ -174,6 +174,14 @@ fun HomeScreen(
                         }
                     }
                     items(vm.posts, key = { it.id }) { PinCard(it, onOpen, onMore) }
+                    if (vm.tags.startsWith("id:") && vm.posts.isEmpty() && !vm.loading && vm.error == null) {
+                        item(span = StaggeredGridItemSpan.FullLine) {
+                            Text(
+                                "Nothing to show for this ID. The post may not exist, may not be an image, or its rating is turned off in Settings.",
+                                Modifier.padding(24.dp), color = Color.Gray,
+                            )
+                        }
+                    }
                     if (!AppSettings.endless && !vm.endReached && !vm.loading && vm.posts.isNotEmpty()) {
                         item(span = StaggeredGridItemSpan.FullLine) {
                             Box(Modifier.fillMaxWidth().padding(8.dp), Alignment.Center) {

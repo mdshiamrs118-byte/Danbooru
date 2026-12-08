@@ -72,6 +72,20 @@ val Post.relatedTag: String
         .map { it.substringBefore(' ') }
         .firstOrNull { it.isNotBlank() } ?: ""
 
+private val idPatterns = listOf(
+    Regex("""#\s*(\d+)"""),                                    // #123
+    Regex("""id:\s*(\d+)""", RegexOption.IGNORE_CASE),          // id:123
+    Regex("""(\d{5,})"""),                                      // 12717089 (shorter numbers can be tags, e.g. a year)
+    Regex("""(?:https?://)?(?:\w+\.)?donmai\.us/posts/(\d+)(?:[/?#.].*)?""", RegexOption.IGNORE_CASE),
+)
+
+/** A search for one post (number, #number or post link) as "id:number"; anything else unchanged. */
+fun asPostQuery(query: String): String {
+    val q = query.trim()
+    val id = idPatterns.firstNotNullOfOrNull { it.matchEntire(q)?.groupValues?.get(1) }
+    return if (id != null) "id:$id" else q
+}
+
 fun String.tagList(): List<String> = split(' ').filter { it.isNotBlank() }
 
 val Post.ratingName: String

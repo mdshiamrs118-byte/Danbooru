@@ -46,7 +46,7 @@ fun SettingsScreen(history: HistoryStore, onBack: () -> Unit, onRecommendations:
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
-                    Text("Recommendation tags (${Interests.items.size})", fontSize = 17.sp)
+                    Text("Recommendation tags (${Interests.visible().size})", fontSize = 17.sp)
                     Text("See, add, remove and set intensity for the tags behind For You", fontSize = 13.sp, color = Color.Gray)
                 }
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)

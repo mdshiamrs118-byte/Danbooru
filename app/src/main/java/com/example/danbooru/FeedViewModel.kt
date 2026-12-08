@@ -46,7 +46,7 @@ class FeedViewModel : ViewModel() {
 
     /** Shows the posts of a tag search. [learn] = false for taps on the top-bar tags (they come from what is learned already). */
     fun search(t: String, learn: Boolean = true) {
-        val clean = t.trim()
+        val clean = asPostQuery(t)
         if (clean == tags && !forYou) return
         tags = clean
         forYou = false
@@ -148,7 +148,7 @@ class FeedViewModel : ViewModel() {
         }
         forYouError = null
 
-        val weights = Interests.items.filter { it.enabled }.associate { it.tag to Interests.weight(it) }
+        val weights = Interests.items.filter { it.enabled && Interests.active(it) }.associate { it.tag to Interests.weight(it) }
         val ranked = buffer.values.filter(::wanted)
             .map { p -> p to Recommender.score(p, weights) + Random.nextDouble() * 0.35 - (if (p.id in seen) 1.0 else 0.0) }
             .sortedByDescending { it.second }

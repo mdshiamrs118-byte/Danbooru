@@ -27,7 +27,9 @@ object AppSettings {
         private set
     var useSaved by mutableStateOf(true)         // saved images shape For You
         private set
-    var useFavorites by mutableStateOf(true)     // favorites shape For You (at least one of the two stays on)
+    var useFavorites by mutableStateOf(true)     // favorites shape For You
+        private set
+    var useSearch by mutableStateOf(true)        // searches shape For You (at least one of the three stays on)
         private set
     var exploreChips by mutableStateOf(true)     // show a few random "explore" tags in the top bar
         private set
@@ -50,7 +52,8 @@ object AppSettings {
         exploreChips = prefs.getBoolean("explore_chips", true)
         useSaved = prefs.getBoolean("use_saved", true)
         useFavorites = prefs.getBoolean("use_favorites", true)
-        if (!useSaved && !useFavorites) useSaved = true
+        useSearch = prefs.getBoolean("use_search", true)
+        if (!useSaved && !useFavorites && !useSearch) useSaved = true
         tagColumns = prefs.getInt("tag_columns", 1).coerceIn(1, 4)
         tagEndless = prefs.getBoolean("tag_endless", true)
     }
@@ -64,13 +67,16 @@ object AppSettings {
     fun changeSlideSeconds(v: Int) { slideSeconds = v; prefs.edit().putInt("slide_seconds", v).apply() }
     fun changeSlideLoop(v: Boolean) { slideLoop = v; prefs.edit().putBoolean("slide_loop", v).apply() }
     fun changeLearn(v: Boolean) { learn = v; prefs.edit().putBoolean("learn", v).apply() }
-    /** Turning off the only active source switches the other one on. */
-    fun changeUseSaved(v: Boolean) = setSources(saved = v, favorites = if (!v && !useFavorites) true else useFavorites)
-    fun changeUseFavorites(v: Boolean) = setSources(saved = if (!v && !useSaved) true else useSaved, favorites = v)
-    private fun setSources(saved: Boolean, favorites: Boolean) {
+    /** Turning off the only active source switches on the next one: Saved → Favorite → Search → Saved. */
+    fun changeUseSaved(v: Boolean) = setSources(v, useFavorites || (!v && !useSearch), useSearch)
+    fun changeUseFavorites(v: Boolean) = setSources(useSaved, v, useSearch || (!v && !useSaved))
+    fun changeUseSearch(v: Boolean) = setSources(useSaved || (!v && !useFavorites), useFavorites, v)
+    private fun setSources(saved: Boolean, favorites: Boolean, search: Boolean) {
         useSaved = saved
         useFavorites = favorites
-        prefs.edit().putBoolean("use_saved", saved).putBoolean("use_favorites", favorites).apply()
+        useSearch = search
+        prefs.edit().putBoolean("use_saved", saved).putBoolean("use_favorites", favorites)
+            .putBoolean("use_search", search).apply()
     }
     fun changeExploreChips(v: Boolean) { exploreChips = v; prefs.edit().putBoolean("explore_chips", v).apply() }
     fun changeGalleryCopy(v: Boolean) { galleryCopy = v; prefs.edit().putBoolean("gallery_copy", v).apply() }

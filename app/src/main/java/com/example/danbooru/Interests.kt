@@ -49,6 +49,7 @@ object Interests {
     private val ignoredPosts = HashSet<Long>()     // images from before a reset: no longer learned from
     private val siteCounts = HashMap<String, Long>()
     private var lastBuild: List<Long>? = null
+    private val searchLog = HashMap<String, Pair<Int, Int>>()   // tag -> category, times searched (survives resets)
     /** True while [relearn] is running. */
     var relearning by mutableStateOf(false)
         private set
@@ -61,6 +62,11 @@ object Interests {
         }
         removed.addAll(prefs.getStringSet("reco_removed", null).orEmpty())
         prefs.getStringSet("reco_ignored", null).orEmpty().forEach { v -> v.toLongOrNull()?.let { ignoredPosts.add(it) } }
+        prefs.getStringSet("reco_searches", null).orEmpty().forEach { line ->
+            val x = line.split(' ')
+            if (x.size == 3) searchLog[x[0]] = (x[1].toIntOrNull() ?: 0) to (x[2].toIntOrNull() ?: 1)
+        }
+        items.filter { it.searches > 0 && it.tag !in searchLog }.forEach { searchLog[it.tag] = it.category to it.searches }
         // tags learned by the old scoring are dropped once; your own tags stay
         if (prefs.getInt("reco_version", 1) < 2) {
             items.removeAll { !it.manual && !it.userSet }
@@ -75,15 +81,23 @@ object Interests {
             .putString("interests", json.encodeToString(items.toList()))
             .putStringSet("reco_removed", removed.toSet())
             .putStringSet("reco_ignored", ignoredPosts.map { it.toString() }.toSet())
+            .putStringSet("reco_searches", searchLog.map { (t, v) -> "$t ${v.first} ${v.second}" }.toSet())
             .apply()
     }
 
     fun catName(c: Int): String = when (c) { 4 -> "Character"; 1 -> "Artist"; 3 -> "Copyright"; 5 -> "Meta"; else -> "General" }
 
+    /** False for a tag that only comes from searches while "Use search images" is off. */
+    fun active(i: Interest): Boolean =
+        i.manual || i.userSet || i.score > 0 || i.searches == 0 || AppSettings.useSearch
+
+    /** The tags currently in play, whether switched on or off. */
+    fun visible(): List<Interest> = items.filter(::active)
+
     /** 0..1. Your own setting wins; otherwise the stronger of liked images and searches. */
     fun weight(i: Interest): Double =
         if (i.userSet) (i.intensity / 5.0) * (i.intensity / 5.0)
-        else maxOf(i.score, minOf(0.6, 0.15 * i.searches), 0.04)
+        else maxOf(i.score, if (AppSettings.useSearch) minOf(0.6, 0.15 * i.searches) else 0.0, 0.04)
 
     private fun intensityFor(w: Double) = kotlin.math.ceil(w * 5).toInt().coerceIn(1, 5)
 
@@ -158,7 +172,7 @@ object Interests {
     fun likesChanged() { scope.launch { rebuild() } }
 
     /**
-     * Learns again from every image of the sources that are on, including ones an earlier reset
+     * Learns again from the sources that are on (images and past searches), including what an earlier reset
      * set aside and tags you deleted. Your own tags, intensities and switched-off tags stay.
      * [done] gets a message to show.
      */
@@ -172,13 +186,16 @@ object Interests {
                 removed.clear()
                 lastBuild = null
                 save()
+                if (AppSettings.useSearch) restoreSearches()
                 rebuild(force = true)
                 val n = likes().size
+                val s = if (AppSettings.useSearch) searchLog.size else 0
+                val searched = if (s > 0) " and $s searched tags" else ""
                 done(
                     when {
-                        !synced -> "Couldn't refresh favorites. Learned from $n images"
-                        n == 0 -> "No images to learn from"
-                        else -> "Relearned from $n images"
+                        !synced -> "Couldn't refresh favorites. Learned from $n images$searched"
+                        n == 0 && s == 0 -> "Nothing to learn from"
+                        else -> "Relearned from $n images$searched"
                     }
                 )
             } finally {
@@ -201,6 +218,8 @@ object Interests {
                 }
                 if (cat == null) return@launch
                 removed.remove(t)
+                searchLog[t] = cat to ((searchLog[t]?.second ?: 0) + 1)
+                while (searchLog.size > 100) searchLog.remove(searchLog.entries.minBy { it.value.second }.key)
                 val i = items.indexOfFirst { it.tag == t }
                 val n = if (i >= 0) items[i].copy(searches = items[i].searches + 1) else Interest(t, cat, searches = 1)
                 val done = if (n.userSet) n else n.copy(intensity = intensityFor(weight(n)))
@@ -209,6 +228,18 @@ object Interests {
                 save()
             }
         }
+    }
+
+    private fun restoreSearches() {
+        for ((tag, v) in searchLog) {
+            val (cat, times) = v
+            val i = items.indexOfFirst { it.tag == tag }
+            val n = if (i >= 0) items[i].copy(searches = times) else Interest(tag, cat, searches = times)
+            val done = if (n.userSet) n else n.copy(intensity = intensityFor(weight(n)))
+            if (i >= 0) items[i] = done else items.add(done)
+        }
+        trimSearches()
+        save()
     }
 
     private fun trimSearches() {
@@ -279,11 +310,11 @@ object Interests {
 
     /** Top-bar tags: your strongest interests first. */
     fun chipTags(): List<String> =
-        items.filter { it.enabled }.sortedByDescending { weight(it) }.take(8).map { it.tag }
+        items.filter { it.enabled && active(it) }.sortedByDescending { weight(it) }.take(8).map { it.tag }
 
     /** Tags the For You feed draws from. With nothing learned yet it falls back to popular posts. */
     fun pool(): List<Interest> =
-        items.filter { it.enabled }.ifEmpty { listOf(Interest("order:rank", intensity = 3)) }
+        items.filter { it.enabled && active(it) }.ifEmpty { listOf(Interest("order:rank", intensity = 3)) }
 
     /** Picks up to [k] interests at random, stronger ones more often. */
     fun pick(pool: List<Interest>, k: Int): List<Interest> {

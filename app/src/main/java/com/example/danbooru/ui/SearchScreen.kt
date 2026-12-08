@@ -105,7 +105,7 @@ fun SearchScreen(history: HistoryStore, onSearch: (String) -> Unit) {
         OutlinedTextField(
             value = input,
             onValueChange = { input = it },
-            placeholder = { Text("Search tags, e.g. blue hair") },
+            placeholder = { Text("Search tags or post ID") },
             leadingIcon = { Icon(Icons.Filled.Search, null) },
             trailingIcon = {
                 if (input.isNotEmpty() || chips.isNotEmpty()) {

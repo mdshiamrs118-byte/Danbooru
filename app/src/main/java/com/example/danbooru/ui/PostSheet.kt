@@ -117,7 +117,9 @@ fun PostSheet(
             }
             Text(
                 "${post.title} · #${post.id}",
-                Modifier.align(Alignment.CenterHorizontally).padding(top = 10.dp),
+                Modifier.align(Alignment.CenterHorizontally).padding(top = 4.dp)
+                    .clip(RoundedCornerShape(8.dp)).clickable { Actions.copyId(ctx, post) }
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
                 fontSize = 14.sp,
             )
             Spacer(Modifier.height(10.dp))
@@ -146,7 +148,7 @@ fun PostSheet(
             FolderRow(Icons.Outlined.Info, "Info", infoOpen) { infoOpen = !infoOpen }
             if (infoOpen) {
                 Column(Modifier.padding(horizontal = 24.dp, vertical = 4.dp)) {
-                    InfoLine("ID", "${post.id}")
+                    InfoLine("ID", "${post.id}") { Actions.copyId(ctx, post) }
                     if (post.uploaderId != 0L) InfoLine("Uploader ID", "${post.uploaderId}")
                     InfoLine("Date", post.dateText())
                     InfoLine("Size", post.sizeText())
