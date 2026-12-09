@@ -108,7 +108,9 @@ object Library {
     }
 
     /** "Save to gallery" for an already saved post. The app copy is dropped once the gallery has it. */
-    fun saveToGallery(p: Post) {
+    fun saveToGallery(p: Post) = GalleryPermission.then(app) { copyToGallery(p) }
+
+    private fun copyToGallery(p: Post) {
         if (files[p.id] == null) {
             // nothing left inside the app to copy: download it again, straight to the gallery
             forceGallery.add(p.id)
@@ -148,7 +150,9 @@ object Library {
 
     fun toast(msg: String) = Toast.makeText(app, msg, Toast.LENGTH_SHORT).show()
 
-    fun save(p: Post) {
+    fun save(p: Post) = GalleryPermission.then(app, AppSettings.galleryCopy && !isSaved(p.id)) { download(p) }
+
+    private fun download(p: Post) {
         if (isSaved(p.id)) { popup("Already downloaded"); return }
         if (url(p) == null) { toast("No file link for this post"); return }
         val added = enqueue(p) { ok ->
@@ -161,7 +165,9 @@ object Library {
     }
 
     /** Queues the ones not saved yet, with a single popup when the last of them is finished. */
-    fun saveAll(list: List<Post>) {
+    fun saveAll(list: List<Post>) = GalleryPermission.then(app, AppSettings.galleryCopy) { downloadAll(list) }
+
+    private fun downloadAll(list: List<Post>) {
         val todo = list.filter { !isSaved(it.id) && Downloads.task(it.id) == null }
         if (todo.isEmpty()) {
             popup(if (list.all { isSaved(it.id) }) "Already downloaded" else "Already in downloads")

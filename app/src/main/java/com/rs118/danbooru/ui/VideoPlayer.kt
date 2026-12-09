@@ -103,7 +103,8 @@ fun rememberVideoPlayer(post: Post): ExoPlayer {
             is Uri -> local
             else -> Uri.parse(post.videoUrl.orEmpty())
         }
-        ExoPlayer.Builder(ctx).setMediaSourceFactory(source).build().apply {
+        // other audio keeps playing alongside; unplugging or disconnecting headphones pauses the video
+        ExoPlayer.Builder(ctx).setMediaSourceFactory(source).setHandleAudioBecomingNoisy(true).build().apply {
             setMediaItem(MediaItem.fromUri(uri))
             repeatMode = if (Playback.loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
             volume = if (Playback.muted) 0f else 1f

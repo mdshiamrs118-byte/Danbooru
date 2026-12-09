@@ -9,6 +9,27 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
+/** The things a backup can hold; you pick which ones. */
+enum class BackupPart(val id: String, val label: String, val detail: String) {
+    SAVED("saved", "Saved images and videos", "Includes the ones kept in your gallery"),
+    SETTINGS("settings", "Settings", "Browsing, ratings, slideshow and downloads"),
+    RECOMMENDATIONS("recommendations", "Recommendations", "For You tags, switches and the favorites copy"),
+    THEMES("themes", "Themes", "Chosen theme and your own themes"),
+    HISTORY("history", "Search history", "Your recent searches");
+
+    companion object {
+        private val recommendationKeys = setOf("interests", "learn", "explore_chips", "use_saved", "use_favorites", "use_search")
+
+        /** Which part a stored setting belongs to. */
+        fun of(key: String): BackupPart = when {
+            key.startsWith("reco_") || key in recommendationKeys -> RECOMMENDATIONS
+            key == "theme" || key == "themes_custom" -> THEMES
+            key == "history" -> HISTORY
+            else -> SETTINGS
+        }
+    }
+}
+
 /**
  * The backup file: a zip with the settings, the favorites cache and the saved images.
  * It does not depend on the package name, so one build can restore another's backup.
@@ -18,24 +39,43 @@ object BackupFormat {
     private const val MARK = "danbooru-backup 1"
     /** The login session is never written to a backup or taken from one. */
     val secretKeys = setOf("cookie", "profile")
-    private val savedName = Regex("""\d+\.(json|jpg|jpeg|png|gif|webp|avif)""")
+    // post data, the file inside the app (picture or video), where its gallery copy is, a video's still
+    private val savedName = Regex("""\d+\.(json|jpg|jpeg|png|gif|webp|avif|bmp|JPG|PNG|mp4|webm|gallery|thumb)""")
+
+    /** A saved post whose file is only in the phone gallery; [open] reads it from there. */
+    class GalleryImage(val id: Long, val ext: String, val open: () -> InputStream?) {
+        fun readable() = runCatching { open()?.use { it.read(); true } ?: false }.getOrDefault(false)
+    }
 
     class Contents(
         val prefs: Map<String, Any>,
         /** Saved-image files, unpacked into the staging folder, with their original times. */
         val saved: List<Pair<File, Long>>,
         val favorites: File?,
+        /** What the file holds; everything else is left as it is when restoring. */
+        val parts: Set<BackupPart>,
     ) {
-        val imageCount get() = saved.count { it.first.extension != "json" }
+        val imageCount get() = saved.map { it.first.nameWithoutExtension }.distinct().size
     }
 
-    /** Returns the number of saved images written. */
-    fun write(out: OutputStream, prefs: Map<String, Any?>, savedDir: File, favorites: File): Int {
-        val files = savedDir.listFiles().orEmpty().filter { it.isFile && savedName.matches(it.name) }
-        // only complete pairs: an image still downloading has no data file yet
-        val ids = files.filter { it.extension == "json" }.map { it.nameWithoutExtension }.toSet()
-        val images = files.filter { it.extension != "json" && it.nameWithoutExtension in ids }
-        val keep = images + images.map { File(savedDir, it.nameWithoutExtension + ".json") }
+    /** Returns the number of saved posts written. Files in [gallery] are copied into the backup too. */
+    fun write(
+        out: OutputStream, prefs: Map<String, Any?>, savedDir: File, favorites: File,
+        gallery: List<GalleryImage> = emptyList(),
+        parts: Set<BackupPart> = BackupPart.values().toSet(),
+    ): Int {
+        val found = if (BackupPart.SAVED in parts) savedDir.listFiles().orEmpty() else emptyArray<File>()
+        val files = found.filter { it.isFile && savedName.matches(it.name) }
+        // a post needs its data and a file or gallery record: one still downloading has neither yet
+        val posts = files.groupBy { it.nameWithoutExtension }.filterValues { own ->
+            own.any { it.extension == "json" } && own.any { it.extension != "json" && it.extension != "thumb" }
+        }
+        val keep = posts.values.flatten()
+        val pulled = gallery.filter { g ->
+            val own = posts["${g.id}"] ?: return@filter false
+            own.none { it.name == "${g.id}.${g.ext}" } && savedName.matches("${g.id}.${g.ext}") && g.readable()
+        }
+        val times = keep.map { "${it.name}\t${it.lastModified()}" } + pulled.map { "${it.id}.${it.ext}\t0" }
 
         ZipOutputStream(out.buffered()).use { zip ->
             zip.setLevel(Deflater.NO_COMPRESSION)     // images are compressed already
@@ -43,16 +83,22 @@ object BackupFormat {
                 zip.putNextEntry(ZipEntry(name)); zip.write(bytes); zip.closeEntry()
             }
             put("backup.txt", MARK.toByteArray())
-            put("prefs.txt", encode(prefs.filterKeys { it !in secretKeys }).toByteArray())
-            put("times.txt", keep.joinToString("\n") { "${it.name}\t${it.lastModified()}" }.toByteArray())
-            if (favorites.isFile) put("favorites.json", favorites.readBytes())
+            put("parts.txt", parts.joinToString("\n") { it.id }.toByteArray())
+            put("prefs.txt", encode(prefs.filterKeys { it !in secretKeys && BackupPart.of(it) in parts }).toByteArray())
+            put("times.txt", times.joinToString("\n").toByteArray())
+            if (BackupPart.RECOMMENDATIONS in parts && favorites.isFile) put("favorites.json", favorites.readBytes())
             for (f in keep) {
                 zip.putNextEntry(ZipEntry("saved/${f.name}"))
                 f.inputStream().use { it.copyTo(zip) }
                 zip.closeEntry()
             }
+            for (g in pulled) {
+                zip.putNextEntry(ZipEntry("saved/${g.id}.${g.ext}"))
+                (g.open() ?: throw IOException("Couldn't read an image from the gallery")).use { it.copyTo(zip) }
+                zip.closeEntry()
+            }
         }
-        return images.size
+        return posts.size
     }
 
     /** Unpacks into [staging] and checks the file; nothing of the app is touched here. */
@@ -61,6 +107,7 @@ object BackupFormat {
         var mark: String? = null
         var prefs: Map<String, Any>? = null
         var favorites: File? = null
+        var listed: List<String>? = null
         val times = HashMap<String, Long>()
         val files = ArrayList<File>()
         ZipInputStream(input.buffered()).use { zip ->
@@ -70,6 +117,7 @@ object BackupFormat {
                 when {
                     name == "backup.txt" -> mark = zip.readBytes().decodeToString()
                     name == "prefs.txt" -> prefs = decode(zip.readBytes().decodeToString())
+                    name == "parts.txt" -> listed = zip.readBytes().decodeToString().split('\n')
                     name == "times.txt" -> zip.readBytes().decodeToString().lineSequence().forEach {
                         val at = it.substringAfter('\t', "").toLongOrNull()
                         if (at != null) times[it.substringBefore('\t')] = at
@@ -88,7 +136,12 @@ object BackupFormat {
         if (mark != MARK || p == null) throw IOException("Not a Danbooru backup file")
         // a file cut short would be missing some of the entries listed in times.txt
         if (!files.map { it.name }.containsAll(times.keys)) throw IOException("The backup file is incomplete")
-        return Contents(p.filterKeys { it !in secretKeys }, files.map { it to (times[it.name] ?: 0L) }, favorites)
+        // backups made before parts could be picked hold everything
+        val parts = listed?.let { ids -> BackupPart.values().filter { it.id in ids }.toSet() } ?: BackupPart.values().toSet()
+        return Contents(
+            p.filterKeys { it !in secretKeys && BackupPart.of(it) in parts },
+            files.map { it to (times[it.name] ?: 0L) }, favorites, parts,
+        )
     }
 
     private fun esc(s: String) = s.replace("\\", "\\\\").replace("\t", "\\t").replace("\n", "\\n").replace("\r", "\\r")

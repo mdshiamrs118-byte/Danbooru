@@ -1,5 +1,10 @@
 package com.rs118.danbooru
 
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.DisposableEffect
+import com.rs118.danbooru.ui.BackupScreen
 import com.rs118.danbooru.ui.Playback
 import com.rs118.danbooru.ui.ThemeScreen
 import com.rs118.danbooru.ui.AppBackground
@@ -94,11 +99,19 @@ fun App() {
     val history = remember { HistoryStore(ctx.applicationContext) }
     var tab by remember { mutableIntStateOf(0) }                 // 0 Home, 1 Search, 2 Account
     var homeTop by remember { mutableIntStateOf(0) }             // +1 each time Home is tapped while on Home
-    var page by remember { mutableStateOf<String?>(null) }       // "saved" | "theme" | "downloads" | "login" | "settings" | "tags" overlay
+    var page by remember { mutableStateOf<String?>(null) }       // "saved" | "theme" | "downloads" | "login" | "settings" | "tags" | "reco" | "backup" overlay
     val stack = remember { mutableStateListOf<Open>() }          // last = on screen
     val feeds = remember { mutableMapOf<Long, RelatedFeed>() }
     var sheet by remember { mutableStateOf<Post?>(null) }        // post whose 3-dot menu is open
     var slide by remember { mutableStateOf<Slide?>(null) }       // running slideshow
+
+    val storageQuestion = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        GalleryPermission.answered(it)
+    }
+    DisposableEffect(Unit) {
+        GalleryPermission.ask = { storageQuestion.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE) }
+        onDispose { GalleryPermission.ask = null }
+    }
 
     LaunchedEffect(stack.isEmpty()) { if (stack.isEmpty()) feeds.clear() }
     LaunchedEffect(Unit) { Interests.loadExplore() }
@@ -174,6 +187,7 @@ fun App() {
                 onDownloading = { page = "downloads" },
                 onTheme = { page = "theme" },
                 onSettings = { page = "settings" },
+                onBackup = { page = "backup" },
             )
         }
         // the bottom buttons hide and show together with the home top bar (and make way for the selection bar)
@@ -198,6 +212,10 @@ fun App() {
             "theme" -> {
                 BackHandler { page = null }
                 ThemeScreen(onBack = { page = null })
+            }
+            "backup" -> {
+                BackHandler { page = null }
+                BackupScreen(onBack = { page = null })
             }
             "downloads" -> {
                 BackHandler { page = null }

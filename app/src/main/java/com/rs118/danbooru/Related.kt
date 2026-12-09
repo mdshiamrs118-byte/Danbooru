@@ -43,11 +43,12 @@ class RelatedFeed(post: Post, private val scope: CoroutineScope) {
             try {
                 var added = 0
                 var tries = 0
-                while (added == 0 && !done && tries < 6) {
+                while (added == 0 && !done && tries < 12) {
                     tries++
                     if (si >= sources.size) { done = true; break }
                     val r = DanbooruApi.posts(sources[si], page, LIMIT)
-                    if (r.size < LIMIT) { si++; page = 1 } else page++
+                    // a short page is normal (hidden posts); only an empty one means this tag is used up
+                    if (r.isEmpty()) { si++; page = 1 } else page++
                     val fresh = r.filter { it.usable && AppSettings.allows(it.rating) && seen.add(it.id) }
                     posts += fresh
                     added += fresh.size

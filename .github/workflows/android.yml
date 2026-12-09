@@ -15,7 +15,12 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.9
-      - run: gradle assembleDebug
+      # release is the one to install; debug is there in case the shrunk build misbehaves
+      - run: gradle assembleRelease assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Danbooru-release
+          path: app/build/outputs/apk/release/*.apk
       - uses: actions/upload-artifact@v4
         with:
           name: Danbooru-debug

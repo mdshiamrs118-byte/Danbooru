@@ -1,5 +1,6 @@
 package com.rs118.danbooru
 
+import android.media.MediaScannerConnection
 import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
@@ -66,6 +67,8 @@ class PhoneGallery(private val app: Context) : Gallery {
             val d = folder(video).apply { mkdirs() }
             val target = File(d, name)
             file.copyTo(target, overwrite = true)
+            // tells the gallery app about the new file
+            MediaScannerConnection.scanFile(app, arrayOf(target.path), arrayOf(mime), null)
             return Uri.fromFile(target).toString()
         }
         val v = ContentValues().apply {

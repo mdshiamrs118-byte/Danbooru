@@ -66,7 +66,7 @@ object DanbooruApi {
                 .build()
             client.newCall(Request.Builder().url(url).build()).execute().use { r ->
                 if (!r.isSuccessful) error("HTTP ${r.code}")
-                json.decodeFromString<List<TagSuggestion>>(r.body!!.string()).filter { it.value.isNotBlank() }
+                json.decodeFromString<List<TagSuggestion>>(r.body!!.string()).filter { it.value.isNotBlank() }.distinctBy { it.value }
             }
         } catch (e: IOException) {
             throw e
@@ -81,6 +81,7 @@ object DanbooruApi {
                 if (!r.isSuccessful) error("HTTP ${r.code}")
                 json.decodeFromString<List<TagRow>>(r.body!!.string())
                     .map { TagSuggestion(it.name.replace('_', ' '), it.name, it.category, it.postCount) }
+                    .distinctBy { it.value }
             }
         }
     }
@@ -125,7 +126,7 @@ object DanbooruApi {
             .addQueryParameter("search[user_id]", userId.toString())
             .build()
         client.newCall(Request.Builder().url(url).build()).execute().use { r ->
-            if (!r.isSuccessful) return@use false
+            if (!r.isSuccessful) error("HTTP ${r.code}")     // unknown is not the same as "no"
             json.parseToJsonElement(r.body!!.string()).jsonArray.isNotEmpty()
         }
     }

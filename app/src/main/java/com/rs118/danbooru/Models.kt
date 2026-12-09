@@ -79,7 +79,12 @@ val Post.gridUrl: String?
             ?: if (isVideo) previewUrl else largeUrl ?: previewUrl
     }
 
-val Post.detailUrl: String? get() = if (isVideo) gridUrl else largeUrl ?: fileUrl ?: gridUrl
+val Post.detailUrl: String?
+    get() = when {
+        isVideo -> gridUrl
+        ext.lowercase() == "gif" -> fileUrl ?: largeUrl ?: gridUrl   // the original is the one that moves
+        else -> largeUrl ?: fileUrl ?: gridUrl
+    }
 
 val Post.usable: Boolean get() = (ext in imageExts || isVideo) && gridUrl != null
 

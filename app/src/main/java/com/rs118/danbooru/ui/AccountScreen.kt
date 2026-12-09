@@ -1,5 +1,6 @@
 package com.rs118.danbooru.ui
 
+import com.rs118.danbooru.AppSettings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -77,7 +78,7 @@ private val infoKeys = listOf(
 @Composable
 fun AccountScreen(
     onLogin: () -> Unit, onSaved: () -> Unit, onFavorites: () -> Unit, onDownloading: () -> Unit, onTheme: () -> Unit,
-    onSettings: () -> Unit,
+    onSettings: () -> Unit, onBackup: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     var refreshing by remember { mutableStateOf(false) }
@@ -89,7 +90,7 @@ fun AccountScreen(
         val name = Session.name
         favPosts = if (Session.loggedIn && name != null) {
             try {
-                DanbooruApi.posts("ordfav:${name.replace(' ', '_')}", 1, 3).filter { it.usable }
+                DanbooruApi.posts("ordfav:${name.replace(' ', '_')}", 1, 20).filter { it.usable }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -140,12 +141,12 @@ fun AccountScreen(
         SectionTitle("Library")
         Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             BoardCard(
-                "Saved", "${Library.posts.size} images", Library.posts.take(3), onSaved, Modifier.weight(1f),
+                "Saved", "${Library.posts.size} images", Library.posts.filter { AppSettings.allows(it.rating) }.take(3), onSaved, Modifier.weight(1f),
             )
             BoardCard(
                 "Favorites",
                 if (Session.loggedIn) (p?.str("favorite_count")?.let { "$it images" } ?: "Your favorites") else "Log in to see",
-                favPosts,
+                favPosts.filter { AppSettings.allows(it.rating) }.take(3),
                 { if (Session.loggedIn) onFavorites() else onLogin() },
                 Modifier.weight(1f),
             )
@@ -153,7 +154,7 @@ fun AccountScreen(
 
         DownloadingRow(onDownloading)
         ThemeRow(onTheme)
-        BackupSection()
+        BackupRow(onBackup)
 
         if (Session.loggedIn && p != null) {
             SectionTitle("Account info")
