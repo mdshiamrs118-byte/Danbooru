@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -36,8 +35,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Share
@@ -81,7 +78,6 @@ import com.rs118.danbooru.Post
 import com.rs118.danbooru.RelatedFeed
 import com.rs118.danbooru.detailUrl
 import com.rs118.danbooru.ratio
-import com.rs118.danbooru.tagList
 import com.rs118.danbooru.title
 import kotlin.math.abs
 import kotlinx.coroutines.launch
@@ -183,7 +179,7 @@ fun DetailScreen(
                             Spacer(Modifier.weight(1f))
                             val task = Downloads.task(post.id)
                             DownloadButton(saved = saved, progress = task?.fraction, queued = task?.running == false) {
-                                Actions.download(ctx, post)
+                                Library.save(post)
                             }
                         }
                         Text(post.title, Modifier.padding(horizontal = 12.dp), fontSize = 24.sp, fontWeight = FontWeight.Bold)

@@ -103,7 +103,7 @@ object BackupFormat {
             }
             for (g in pulled) {
                 zip.putNextEntry(ZipEntry("saved/${g.id}.${g.ext}"))
-                (g.open() ?: throw IOException("Couldn't read an image from the gallery")).use { it.copyTo(zip) }
+                (g.open() ?: throw IOException("Couldn't read a file from the gallery")).use { it.copyTo(zip) }
                 zip.closeEntry()
             }
         }

@@ -1,7 +1,7 @@
 package com.rs118.danbooru.ui
 
 import com.rs118.danbooru.Interests
-import com.rs118.danbooru.imageCount
+import com.rs118.danbooru.mediaCount
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -61,7 +61,7 @@ fun SelectionBar(onSlideshow: () -> Unit, modifier: Modifier = Modifier) {
             }
             Action(Icons.Outlined.Download, "Download") { Library.saveAll(Selection.posts.toList()) }
             Action(Icons.Outlined.PlayCircle, "Slideshow") {
-                Library.popup("Slideshow with ${imageCount(Selection.posts.size)}")
+                Library.popup("Slideshow with ${mediaCount(Selection.posts)}")
                 onSlideshow()
             }
             Action(
@@ -69,11 +69,11 @@ fun SelectionBar(onSlideshow: () -> Unit, modifier: Modifier = Modifier) {
                 tint = if (seeMore) PinRed else TextColor,
             ) {
                 val on = Selection.toggleSeeMore()
-                val n = imageCount(Selection.posts.count { !on || Interests.boostedTags(it.id) != null })
+                val n = mediaCount(Selection.posts.filter { !on || Interests.boostedTags(it.id) != null })
                 Library.popup(if (on) "$n added to See More" else "$n removed from See More")
             }
             Action(Icons.Outlined.Share, "Share") {
-                Library.popup("Sharing ${imageCount(Selection.posts.size)}")
+                Library.popup("Sharing ${mediaCount(Selection.posts)}")
                 Actions.shareAll(ctx, Selection.posts.toList())
             }
         }

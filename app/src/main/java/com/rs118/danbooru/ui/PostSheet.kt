@@ -1,5 +1,6 @@
 package com.rs118.danbooru.ui
 
+import com.rs118.danbooru.isVideo
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.outlined.FavoriteBorder
@@ -48,7 +49,6 @@ import androidx.compose.material.icons.outlined.OpenInBrowser
 import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.ThumbUp
-import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -99,16 +99,16 @@ fun PostSheet(
     var infoOpen by remember { mutableStateOf(false) }
     val groups = remember(post.id) {
         listOf(
-            TagGroup("Artist", post.artist.tagList(), tagColor(0xFFC00004), true),
-            TagGroup("Copyright", post.copyright.tagList(), tagColor(0xFFA800AA), true),
-            TagGroup("Character", post.character.tagList(), tagColor(0xFF00AB2C), true),
-            TagGroup("General", post.general.tagList(), tagColor(0xFF0075F8), true),
-            TagGroup("Meta", post.meta.tagList(), tagColor(0xFFD97B00), false),
+            TagGroup("Artist", post.artist.tagList(), categoryColor(1), true),
+            TagGroup("Copyright", post.copyright.tagList(), categoryColor(3), true),
+            TagGroup("Character", post.character.tagList(), categoryColor(4), true),
+            TagGroup("General", post.general.tagList(), categoryColor(0), true),
+            TagGroup("Meta", post.meta.tagList(), categoryColor(5), false),
         ).filter { it.tags.isNotEmpty() }
     }
     val total = groups.sumOf { it.tags.size }
     LaunchedEffect(post.id, Session.loggedIn) { Favorites.check(post.id) }
-    LaunchedEffect(post.id) { Library.refresh() }   // the gallery copy may have been deleted
+    LaunchedEffect(post.id) { Library.check(post.id) }   // the gallery copy may have been deleted
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -163,7 +163,7 @@ fun PostSheet(
                 }
                 SheetRow(Icons.Outlined.Delete, "Remove from saved") { Library.delete(post); onDismiss() }
             } else {
-                SheetRow(Icons.Outlined.Download, "Download image") { Actions.download(ctx, post); onDismiss() }
+                SheetRow(Icons.Outlined.Download, if (post.isVideo) "Download video" else "Download image") { Library.save(post); onDismiss() }
             }
             SheetRow(Icons.Outlined.Link, "Copy link") { Actions.copyLink(ctx, post); onDismiss() }
             SheetRow(Icons.Outlined.OpenInBrowser, "Open in browser") { Actions.openInBrowser(ctx, post); onDismiss() }
@@ -270,7 +270,7 @@ private fun InfoLine(label: String, value: String, link: Boolean = false, onClic
         Text(
             value,
             fontSize = 15.sp,
-            color = if (link) tagColor(0xFF0075F8) else Color.Unspecified,
+            color = if (link) categoryColor(0) else Color.Unspecified,
             modifier = if (onClick != null) Modifier.weight(1f).clickable(onClick = onClick) else Modifier.weight(1f),
         )
     }

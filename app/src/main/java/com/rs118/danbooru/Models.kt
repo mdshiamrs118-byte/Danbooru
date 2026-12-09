@@ -97,12 +97,6 @@ val Post.title: String
         .replace('_', ' ')
         .ifBlank { "Post $id" }
 
-/** Tag used for the "More to explore" section: artist, else character, else copyright, else first general tag. */
-val Post.relatedTag: String
-    get() = listOf(artist, character, copyright, general)
-        .map { it.substringBefore(' ') }
-        .firstOrNull { it.isNotBlank() } ?: ""
-
 private val idPatterns = listOf(
     Regex("""#\s*(\d+)"""),                                    // #123
     Regex("""id:\s*(\d+)""", RegexOption.IGNORE_CASE),          // id:123
@@ -149,8 +143,27 @@ fun formatBytes(bytes: Long): String = when {
     else -> String.format(java.util.Locale.US, "%.1f MB", bytes / 1048576.0)
 }
 
-/** "1 image", "5 images" */
-fun imageCount(n: Int) = if (n == 1) "1 image" else "$n images"
+/**
+ * [query] limited to the ratings in [shown] (letters of g s q e), so hidden posts are not even sent.
+ * A rating filter does not count toward Danbooru's tag limit.
+ */
+fun withRatings(query: String, shown: String): String {
+    val wanted = "gsqe".filter { it in shown }
+    val own = query.split(' ').any { it.removePrefix("-").startsWith("rating:") || it.startsWith("id:") }
+    if (wanted.isEmpty() || wanted.length == 4 || own) return query
+    return "$query rating:${wanted.toList().joinToString(",")}".trim()
+}
+
+private fun counted(n: Int, one: String) = if (n == 1) "1 $one" else "$n ${one}s"
+
+/** For a number that may mix images and videos: "1 item", "5 items" */
+fun itemCount(n: Int) = counted(n, "item")
+
+/** "5 images", "2 videos", or "7 items" when [posts] has both. */
+fun mediaCount(posts: List<Post>): String {
+    val videos = posts.count { it.isVideo }
+    return counted(posts.size, if (videos == 0) "image" else if (videos == posts.size) "video" else "item")
+}
 
 fun String.tagList(): List<String> = split(' ').filter { it.isNotBlank() }
 

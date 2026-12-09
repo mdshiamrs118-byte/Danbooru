@@ -1,5 +1,7 @@
 package com.rs118.danbooru
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -114,7 +116,7 @@ class FeedViewModel : ViewModel() {
     }
 
     private suspend fun fetchPage(): List<Post> {
-        val r = DanbooruApi.posts(tags, page)
+        val r = DanbooruApi.posts(withRatings(tags, AppSettings.ratings), page)
         if (r.isEmpty()) endReached = true else page++
         return r
     }
@@ -149,11 +151,17 @@ class FeedViewModel : ViewModel() {
         forYouError = null
 
         val weights = Interests.items.filter { it.enabled && Interests.active(it) }.associate { it.tag to Interests.weight(it) }
-        val ranked = buffer.values.filter(::wanted)
-            .map { p -> p to Recommender.score(p, weights) + Random.nextDouble() * 0.35 - (if (p.id in seen) 1.0 else 0.0) }
-            .sortedByDescending { it.second }
-            .map { it.first }
-        val out = Recommender.diversify(ranked, 30).toMutableList()
+        val waiting = buffer.values.filter(::wanted)
+        val seenBefore = seen.toHashSet()
+        // ranking a few hundred posts is done away from the screen thread
+        val (ranked, batch) = withContext(Dispatchers.Default) {
+            val order = waiting
+                .map { p -> p to Recommender.score(p, weights) + Random.nextDouble() * 0.35 - (if (p.id in seenBefore) 1.0 else 0.0) }
+                .sortedByDescending { it.second }
+                .map { it.first }
+            order to Recommender.diversify(order, 30)
+        }
+        val out = batch.toMutableList()
         out.forEach { buffer.remove(it.id) }
         // keep the best of what is left for the next batch
         val keep = ranked.filter { it.id in buffer }.take(150)
@@ -183,7 +191,7 @@ class FeedViewModel : ViewModel() {
     private suspend fun fetchTag(query: String, key: String, limit: Int): List<Post> {
         val p = tagPages[query] ?: 1
         return try {
-            val r = DanbooruApi.posts(query, p, limit)
+            val r = DanbooruApi.posts(withRatings(query, AppSettings.ratings), p, limit)
             // a short page is normal (hidden posts); only an empty one means the end
             if (r.isEmpty()) exhausted.add(key) else tagPages[query] = p + 1
             r

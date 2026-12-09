@@ -42,7 +42,7 @@ object Backup {
                 }
                 Library.popup(
                     "Backup made: " + BackupPart.values().filter { it in parts && it != BackupPart.GALLERY }
-                        .joinToString { if (it == BackupPart.SAVED) imageCount(n) else it.label.lowercase() } +
+                        .joinToString { if (it == BackupPart.SAVED) itemCount(n) else it.label.lowercase() } +
                         (if (BackupPart.GALLERY in parts) " (with gallery files)" else "") +
                         if (unread > 0) ". $unread not found in the gallery, only their details were saved" else ""
                 )
@@ -113,7 +113,7 @@ object Backup {
                 }
                 check(edit.commit()) { "Could not write the settings" }
                 staging.deleteRecursively()
-                val what = if (BackupPart.SAVED in data.parts) " ${imageCount(data.imageCount)}" else ""
+                val what = if (BackupPart.SAVED in data.parts) " ${itemCount(data.imageCount)}" else ""
                 Library.toast("Restored$what. Restarting…")
                 restart(app)
             } catch (e: Exception) {

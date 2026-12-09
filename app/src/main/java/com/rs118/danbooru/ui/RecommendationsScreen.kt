@@ -1,5 +1,7 @@
 package com.rs118.danbooru.ui
 
+import com.rs118.danbooru.mediaCount
+import androidx.compose.material3.AlertDialog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -18,7 +20,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -27,7 +28,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,7 +37,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
@@ -48,38 +47,19 @@ import com.rs118.danbooru.Interest
 import com.rs118.danbooru.Interests
 import com.rs118.danbooru.Library
 import com.rs118.danbooru.Session
-import com.rs118.danbooru.TagSuggestion
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-
-private fun catColor(c: Int) = when (c) {
-    1 -> tagColor(0xFFC00004); 3 -> tagColor(0xFFA800AA); 4 -> tagColor(0xFF00AB2C); 5 -> tagColor(0xFFD97B00)
-    else -> tagColor(0xFF0075F8)
-}
 
 @Composable
 fun RecommendationsScreen(onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     var input by remember { mutableStateOf("") }
-    var suggestions by remember { mutableStateOf<List<TagSuggestion>>(emptyList()) }
+    val suggestions = rememberTagSuggestions(input).take(6)
     val learning = AppSettings.learn
-
-    LaunchedEffect(input) {
-        val q = input.trim().replace(Regex("\\s+"), "_")
-        if (q.isBlank()) { suggestions = emptyList(); return@LaunchedEffect }
-        delay(250)
-        suggestions = try {
-            DanbooruApi.suggest(q).take(6)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            emptyList()
-        }
-    }
+    var confirm by remember { mutableStateOf<Removal?>(null) }
 
     fun addTyped() {
-        val t = input.trim().replace(Regex("\\s+"), "_")
+        val t = input.asTag()
         if (t.isEmpty()) return
         input = ""
         scope.launch {
@@ -95,16 +75,13 @@ fun RecommendationsScreen(onBack: () -> Unit) {
     }
 
     Column(Modifier.fillMaxSize().background(AppBackground).statusBarsPadding()) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
-            Text("Recommendations", fontSize = 22.sp, fontWeight = FontWeight.Bold)
-        }
+        TitleBar("Recommendations", onBack)
         LazyColumn(Modifier.weight(1f), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 40.dp)) {
             item {
                 SwitchRow("Learn from my activity", "Master switch for everything below", learning) {
                     AppSettings.changeLearn(it)
                 }
-                SwitchRow("Use saved images", "${Library.posts.size} saved images shape For You", AppSettings.useSaved, learning) {
+                SwitchRow("Use saved images", "${mediaCount(Library.posts)} saved, shaping For You", AppSettings.useSaved, learning) {
                     AppSettings.changeUseSaved(it)
                 }
                 SwitchRow(
@@ -126,7 +103,7 @@ fun RecommendationsScreen(onBack: () -> Unit) {
                     modifier = Modifier.padding(horizontal = 12.dp),
                 ) { Text(if (Interests.relearning) "Relearning…" else "Relearn", fontWeight = FontWeight.Bold) }
                 Text(
-                    "Tags that appear in your images far more than on Danbooru overall rank highest, whatever their type. Higher intensity means more of that tag in For You.",
+                    "Tags that appear in your saved and favorite posts far more than on Danbooru overall rank highest, whatever their type. Higher intensity means more of that tag in For You.",
                     Modifier.padding(horizontal = 24.dp, vertical = 8.dp), fontSize = 13.sp, color = Muted,
                 )
                 OutlinedTextField(
@@ -149,7 +126,7 @@ fun RecommendationsScreen(onBack: () -> Unit) {
                     }.padding(horizontal = 28.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(s.label.ifBlank { s.value.replace('_', ' ') }, Modifier.weight(1f), color = catColor(s.category), fontSize = 16.sp)
+                    Text(s.label.ifBlank { s.value.replace('_', ' ') }, Modifier.weight(1f), color = categoryColor(s.category), fontSize = 16.sp)
                     Text("Add", color = PinRed, fontWeight = FontWeight.Bold)
                 }
             }
@@ -160,7 +137,7 @@ fun RecommendationsScreen(onBack: () -> Unit) {
                 )
                 if (Interests.visible().isEmpty()) {
                     Text(
-                        "Nothing yet. Save or favorite a few images, search, or add tags above.",
+                        "Nothing yet. Save or favorite a few posts, search, or add tags above.",
                         Modifier.padding(horizontal = 24.dp, vertical = 8.dp), color = Muted,
                     )
                 }
@@ -170,12 +147,37 @@ fun RecommendationsScreen(onBack: () -> Unit) {
             }
             item {
                 Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(enabled = learning, onClick = { Interests.removeLearned(); Library.toast("Learned tags removed") }) { Text("Remove learned tags") }
-                    TextButton(enabled = learning, onClick = { Interests.clearAll(); Library.toast("All tags removed") }) { Text("Remove all") }
+                    TextButton(enabled = learning, onClick = { confirm = Removal.Learned }) { Text("Remove learned tags") }
+                    TextButton(enabled = learning, onClick = { confirm = Removal.All }) { Text("Remove all") }
                 }
             }
         }
     }
+
+    confirm?.let { what ->
+        AlertDialog(
+            onDismissRequest = { confirm = null },
+            title = { Text(what.title) },
+            text = { Text(what.text) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirm = null
+                    if (what == Removal.All) Interests.clearAll() else Interests.removeLearned()
+                    Library.toast(what.done)
+                }) { Text("Remove") }
+            },
+            dismissButton = { TextButton(onClick = { confirm = null }) { Text("Cancel") } },
+        )
+    }
+}
+
+private enum class Removal(val title: String, val text: String, val done: String) {
+    Learned(
+        "Remove learned tags?",
+        "Tags learned from your activity are removed, and what you have saved, favorited and searched so far stops counting. Tags you added or set yourself stay.",
+        "Learned tags removed",
+    ),
+    All("Remove all tags?", "Every recommendation tag is removed, including the ones you added or set yourself.", "All tags removed"),
 }
 
 @Composable
@@ -183,9 +185,9 @@ private fun InterestRow(i: Interest, active: Boolean) {
     Column(Modifier.fillMaxWidth().alpha(if (active) 1f else 0.4f).padding(horizontal = 24.dp, vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(i.tag.replace('_', ' '), color = catColor(i.category), fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                Text(i.tag.replace('_', ' '), color = categoryColor(i.category), fontSize = 17.sp, fontWeight = FontWeight.Bold)
                 Text(
-                    Interests.catName(i.category) + " · " + (if (i.manual) "added by you" else if (i.userSet) "set by you" else if (i.boosts > 0) "see more" else "learned"),
+                    categoryName(i.category) + " · " + (if (i.manual) "added by you" else if (i.userSet) "set by you" else if (i.boosts > 0) "see more" else "learned"),
                     fontSize = 12.sp, color = Muted,
                 )
             }
@@ -203,19 +205,5 @@ private fun InterestRow(i: Interest, active: Boolean) {
                 ) { Text("$n", color = if (n <= i.intensity) OnAccent else TextColor, fontSize = 13.sp) }
             }
         }
-    }
-}
-
-@Composable
-private fun SwitchRow(title: String, desc: String, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().alpha(if (enabled) 1f else 0.4f).clickable(enabled = enabled) { onChange(!checked) }.padding(horizontal = 24.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 17.sp)
-            Text(desc, fontSize = 13.sp, color = Muted)
-        }
-        Switch(checked = checked, onCheckedChange = onChange, enabled = enabled)
     }
 }

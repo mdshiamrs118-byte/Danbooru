@@ -1,5 +1,10 @@
 package com.rs118.danbooru.ui
 
+import androidx.media3.common.Player
+import com.rs118.danbooru.isVideo
+import kotlinx.coroutines.delay
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
@@ -49,7 +54,7 @@ import com.rs118.danbooru.Library
 import com.rs118.danbooru.Post
 import com.rs118.danbooru.detailUrl
 
-/** Fullscreen slideshow through [list], starting at [start]. Tap pauses/plays, swipe changes image. */
+/** Fullscreen slideshow through [list], starting at [start]. Tap pauses/plays, swipe changes. Videos play to the end. */
 @Composable
 fun SlideshowScreen(list: List<Post>, start: Int, more: () -> Unit, onClose: () -> Unit) {
     val ctx = LocalContext.current
@@ -59,6 +64,7 @@ fun SlideshowScreen(list: List<Post>, start: Int, more: () -> Unit, onClose: () 
     var drag by remember { mutableFloatStateOf(0f) }
     val progress = remember { Animatable(0f) }
     val post = list.getOrNull(index)
+    val player = if (post?.isVideo == true) rememberVideoPlayer(post, slideshow = true) else null
 
     BackHandler(onBack = onClose)
     DisposableEffect(Unit) {
@@ -73,16 +79,37 @@ fun SlideshowScreen(list: List<Post>, start: Int, more: () -> Unit, onClose: () 
         return false
     }
 
-    LaunchedEffect(index, playing) {
+    LaunchedEffect(index, playing, post?.id) {
         if (index >= list.size - 4) more()
         // warm up the next image so the switch is instant
         list.getOrNull(index + 1)?.let {
             ctx.imageLoader.enqueue(ImageRequest.Builder(ctx).data(Library.picture(it, it.detailUrl)).size(2400).build())
         }
-        progress.snapTo(0f)
-        if (playing) {
-            progress.animateTo(1f, tween(AppSettings.slideSeconds * 1000, easing = LinearEasing))
-            if (!step(1)) playing = false
+        if (player == null) {
+            progress.snapTo(0f)
+            if (playing) {
+                progress.animateTo(1f, tween(AppSettings.slideSeconds * 1000, easing = LinearEasing))
+                if (!step(1)) playing = false
+            }
+            return@LaunchedEffect
+        }
+        // a video sets its own pace: move on when it ends
+        if (!playing) { player.pause(); return@LaunchedEffect }
+        if (player.playbackState == Player.STATE_ENDED) player.seekTo(0)
+        player.play()
+        while (true) {
+            delay(200)
+            // paused from outside: headphones disconnected, or the app was left
+            if (!player.playWhenReady) { playing = false; break }
+            val length = player.duration
+            if (length > 0) progress.snapTo((player.currentPosition.toFloat() / length).coerceIn(0f, 1f))
+            val failed = player.playerError != null
+            if (!failed && player.playbackState != Player.STATE_ENDED) continue
+            if (failed) delay(AppSettings.slideSeconds * 1000L)
+            val before = index
+            if (!step(1)) { playing = false; break }
+            if (index != before) break          // the next one starts its own run
+            player.seekTo(0)                    // a single video looping
         }
     }
 
@@ -100,7 +127,9 @@ fun SlideshowScreen(list: List<Post>, start: Int, more: () -> Unit, onClose: () 
                 )
             },
     ) {
-        if (post != null) {
+        if (post != null && player != null) {
+            Box(Modifier.fillMaxSize(), Alignment.Center) { VideoSurface(player, post) }
+        } else if (post != null) {
             AsyncImage(
                 model = ImageRequest.Builder(ctx).data(Library.picture(post, post.detailUrl)).size(2400).crossfade(true).build(),
                 contentDescription = null,
@@ -117,6 +146,17 @@ fun SlideshowScreen(list: List<Post>, start: Int, more: () -> Unit, onClose: () 
         Row(Modifier.fillMaxWidth().statusBarsPadding().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onClose) { Icon(Icons.Filled.Close, "Close", tint = Color.White) }
             Box(Modifier.weight(1f))
+            if (player != null) {
+                IconButton(onClick = {
+                    Playback.muted = !Playback.muted
+                    player.volume = if (Playback.muted) 0f else 1f
+                }) {
+                    Icon(
+                        if (Playback.muted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+                        if (Playback.muted) "Unmute" else "Mute", tint = Color.White,
+                    )
+                }
+            }
             Text("${index + 1} / ${list.size}", Modifier.padding(end = 16.dp), color = Color.White)
         }
         if (!playing) {

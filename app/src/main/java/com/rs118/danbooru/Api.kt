@@ -111,6 +111,9 @@ object DanbooruApi {
         }
     }
 
+    /** The last security token and whose it is. */
+    @Volatile private var token: Pair<Long, String>? = null
+
     private suspend fun csrf(): String = withContext(Dispatchers.IO) {
         client.newCall(Request.Builder().url("$BASE/").build()).execute().use { r ->
             val html = r.body!!.string()
@@ -132,10 +135,19 @@ object DanbooruApi {
     }
 
     suspend fun setFavorite(postId: Long, on: Boolean) = withContext(Dispatchers.IO) {
-        val b = Request.Builder().header("X-CSRF-Token", csrf())
-        val req = if (on) b.url("$BASE/favorites.json?post_id=$postId").post("".toRequestBody()).build()
-        else b.url("$BASE/favorites/$postId.json").delete().build()
-        client.newCall(req).execute().use { if (!it.isSuccessful) error("HTTP ${it.code}") }
+        val user = Session.userId
+        fun send(key: String): Int {
+            val b = Request.Builder().header("X-CSRF-Token", key)
+            val req = if (on) b.url("$BASE/favorites.json?post_id=$postId").post("".toRequestBody()).build()
+            else b.url("$BASE/favorites/$postId.json").delete().build()
+            return client.newCall(req).execute().use { it.code }
+        }
+        suspend fun fresh() = csrf().also { token = user to it }
+        val kept = token?.takeIf { it.first == user }?.second
+        var code = send(kept ?: fresh())
+        // a kept token stops working after logging in again: get a new one and try once more
+        if (code !in 200..299 && kept != null) code = send(fresh())
+        if (code !in 200..299) error("HTTP $code")
     }
 
     /** Most used tag names of one category (3 = copyright, 4 = character). */

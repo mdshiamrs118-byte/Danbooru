@@ -1,5 +1,6 @@
 package com.rs118.danbooru.ui
 
+import com.rs118.danbooru.Interests
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -28,7 +29,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -38,26 +38,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusManager
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.rs118.danbooru.DanbooruApi
 import com.rs118.danbooru.HistoryStore
-import com.rs118.danbooru.TagSuggestion
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.delay
-
-private fun catColor(c: Int) = when (c) {
-    1 -> tagColor(0xFFC00004)   // artist
-    3 -> tagColor(0xFFA800AA)   // copyright
-    4 -> tagColor(0xFF00AB2C)   // character
-    5 -> tagColor(0xFFD97B00)   // meta
-    else -> tagColor(0xFF0075F8) // general
-}
 
 private fun Long.short(): String = when {
     this >= 1_000_000 -> String.format(java.util.Locale.US, "%.1fM", this / 1_000_000.0)
@@ -65,29 +52,13 @@ private fun Long.short(): String = when {
     else -> toString()
 }
 
-/** Typed text -> one tag: spaces become underscores (keeps a leading '-'). */
-private fun String.asTag(): String = trim().replace(Regex("\\s+"), "_")
-
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SearchScreen(history: HistoryStore, onSearch: (String) -> Unit) {
     var input by remember { mutableStateOf("") }
     val chips = remember { mutableStateListOf<String>() }
-    var suggestions by remember { mutableStateOf<List<TagSuggestion>>(emptyList()) }
+    val suggestions = rememberTagSuggestions(input)
     val focus: FocusManager = LocalFocusManager.current
-
-    LaunchedEffect(input) {
-        val q = input.asTag().removePrefix("-")
-        if (q.isBlank()) { suggestions = emptyList(); return@LaunchedEffect }
-        delay(250)   // wait for a pause in typing
-        suggestions = try {
-            DanbooruApi.suggest(q)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            emptyList()
-        }
-    }
 
     fun go(query: String) {
         if (query.isBlank()) return
@@ -144,7 +115,7 @@ fun SearchScreen(history: HistoryStore, onSearch: (String) -> Unit) {
                     item {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Text("Recent searches", Modifier.weight(1f), fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                            TextButton(onClick = { history.clear() }) { Text("Clear all") }
+                            TextButton(onClick = { history.clear(); Interests.forgetSearches() }) { Text("Clear all") }
                         }
                     }
                 }
@@ -173,7 +144,7 @@ fun SearchScreen(history: HistoryStore, onSearch: (String) -> Unit) {
                     ) {
                         Text(
                             s.label.ifBlank { s.value.replace('_', ' ') },
-                            Modifier.weight(1f), color = catColor(s.category), fontSize = 17.sp,
+                            Modifier.weight(1f), color = categoryColor(s.category), fontSize = 17.sp,
                             maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
                         Text(s.postCount.short(), color = Muted, fontSize = 14.sp, modifier = Modifier.padding(start = 12.dp))

@@ -183,7 +183,7 @@ fun HomeScreen(
                     if (vm.forYou && Interests.visible().none { it.enabled }) {
                         item(span = StaggeredGridItemSpan.FullLine) {
                             Text(
-                                "Nothing learned yet, so this shows popular images. Favorite or download images, search, or add tags in Settings > Recommendations to shape it.",
+                                "Nothing learned yet, so this shows popular posts. Favorite or download some, search, or add tags in Settings > Recommendations to shape it.",
                                 Modifier.padding(12.dp), color = Muted, fontSize = 14.sp,
                             )
                         }
@@ -192,7 +192,7 @@ fun HomeScreen(
                     if (vm.tags.startsWith("id:") && vm.posts.isEmpty() && !vm.loading && vm.error == null) {
                         item(span = StaggeredGridItemSpan.FullLine) {
                             Text(
-                                "Nothing to show for this ID. The post may not exist, may not be an image, or its rating is turned off in Settings.",
+                                "Nothing to show for this ID. The post may not exist, may not have an image or video, or its rating is turned off in Settings.",
                                 Modifier.padding(24.dp), color = Muted,
                             )
                         }

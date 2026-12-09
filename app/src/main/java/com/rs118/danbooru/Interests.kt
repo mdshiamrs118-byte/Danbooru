@@ -1,5 +1,6 @@
 package com.rs118.danbooru
 
+import kotlinx.coroutines.withContext
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.compose.runtime.getValue
@@ -97,8 +98,6 @@ object Interests {
             .apply()
     }
 
-    fun catName(c: Int): String = when (c) { 4 -> "Character"; 1 -> "Artist"; 3 -> "Copyright"; 5 -> "Meta"; else -> "General" }
-
     /** False for a tag that only comes from searches while "Use search images" is off. */
     fun active(i: Interest): Boolean =
         i.manual || i.userSet || i.boosts > 0 || i.score > 0 || i.searches == 0 || AppSettings.useSearch
@@ -133,6 +132,8 @@ object Interests {
      * otherwise nothing changes while "Learn from my activity" is off.
      */
     suspend fun rebuild(force: Boolean = false) {
+        // learning from a half-read library would drop tags
+        Library.awaitReady()
         if (AppSettings.useFavorites) Favorites.sync()
         lock.withLock {
             if (!AppSettings.learn && !force) return
@@ -141,7 +142,8 @@ object Interests {
             if (!force && ids == lastBuild) return
 
             var complete = true
-            val missing = Recommender.candidateTags(likes).filter { it !in siteCounts && ',' !in it }
+            val candidates = withContext(Dispatchers.Default) { Recommender.candidateTags(likes) }
+            val missing = candidates.filter { it !in siteCounts && ',' !in it }
             for (chunk in missing.chunked(50)) {
                 try {
                     siteCounts.putAll(DanbooruApi.tagCounts(chunk))
@@ -155,7 +157,8 @@ object Interests {
 
             // read the likes again: they may have changed while the counts were loading
             val now = likes()
-            applyLearned(Recommender.profile(now, siteCounts))
+            val counts = HashMap(siteCounts)
+            applyLearned(withContext(Dispatchers.Default) { Recommender.profile(now, counts) })
             lastBuild = if (complete) now.map { it.id } else null
         }
     }
@@ -207,9 +210,9 @@ object Interests {
                 val searched = if (s > 0) " and $s searched tags" else ""
                 done(
                     when {
-                        !synced -> "Couldn't refresh favorites. Learned from $n images$searched"
+                        !synced -> "Couldn't refresh favorites. Learned from $n posts$searched"
                         n == 0 && s == 0 -> "Nothing to learn from"
-                        else -> "Relearned from $n images$searched"
+                        else -> "Relearned from $n posts$searched"
                     }
                 )
             } finally {
@@ -253,6 +256,17 @@ object Interests {
             if (i >= 0) items[i] = done else items.add(done)
         }
         trimSearches()
+        save()
+    }
+
+    /** Forgets everything learned from searches (used when the search history is cleared). */
+    fun forgetSearches() {
+        searchLog.clear()
+        // tags that were only there because you searched them go; the rest lose the search part
+        items.removeAll {
+            it.searches > 0 && !it.manual && !it.userSet && it.enabled && it.score == 0.0 && it.boosts == 0
+        }
+        for (i in items.indices) if (items[i].searches > 0) items[i] = refreshed(items[i].copy(searches = 0))
         save()
     }
 

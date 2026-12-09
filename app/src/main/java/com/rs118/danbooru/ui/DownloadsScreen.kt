@@ -17,18 +17,15 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -47,10 +44,7 @@ fun DownloadsScreen(onBack: () -> Unit) {
     val running = Downloads.tasks.count { it.running }
     val queued = Downloads.tasks.size - running
     Column(Modifier.fillMaxSize().background(AppBackground).statusBarsPadding()) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
-            Text("Downloading", fontSize = 22.sp, fontWeight = FontWeight.Bold)
-        }
+        TitleBar("Downloading", onBack)
         DownloadLimit()
         if (Downloads.tasks.isEmpty()) {
             Box(Modifier.fillMaxSize().padding(32.dp), Alignment.Center) {
@@ -100,7 +94,7 @@ private fun TaskRow(t: Downloads.Task) {
 fun DownloadLimit() {
     Column(Modifier.padding(horizontal = 24.dp, vertical = 6.dp)) {
         Text("Simultaneous downloads", fontSize = 17.sp)
-        Text("Extra images wait in a queue", fontSize = 13.sp, color = Muted)
+        Text("Extra downloads wait in a queue", fontSize = 13.sp, color = Muted)
         Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             (1..6).forEach { n ->
                 val on = AppSettings.maxDownloads == n

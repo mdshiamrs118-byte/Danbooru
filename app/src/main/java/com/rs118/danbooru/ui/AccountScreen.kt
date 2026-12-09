@@ -1,5 +1,7 @@
 package com.rs118.danbooru.ui
 
+import com.rs118.danbooru.mediaCount
+import com.rs118.danbooru.withRatings
 import com.rs118.danbooru.AppSettings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -86,11 +88,11 @@ fun AccountScreen(
     val p = Session.profile
 
     // a few favorites for the preview card
-    LaunchedEffect(Session.loggedIn, Session.name) {
+    LaunchedEffect(Session.loggedIn, Session.name, AppSettings.ratings) {
         val name = Session.name
         favPosts = if (Session.loggedIn && name != null) {
             try {
-                DanbooruApi.posts("ordfav:${name.replace(' ', '_')}", 1, 20).filter { it.usable }
+                DanbooruApi.posts(withRatings("ordfav:${name.replace(' ', '_')}", AppSettings.ratings), 1, 6).filter { it.usable }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -138,15 +140,15 @@ fun AccountScreen(
             }
         }
 
-        SectionTitle("Library")
+        SectionHeader("Library")
         Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             BoardCard(
-                "Saved", "${Library.posts.size} images", Library.posts.filter { AppSettings.allows(it.rating) }.take(3), onSaved, Modifier.weight(1f),
+                "Saved", mediaCount(Library.posts), Library.posts.filter { AppSettings.allows(it.rating) }.take(3), onSaved, Modifier.weight(1f),
             )
             BoardCard(
                 "Favorites",
-                if (Session.loggedIn) (p?.str("favorite_count")?.let { "$it images" } ?: "Your favorites") else "Log in to see",
-                favPosts.filter { AppSettings.allows(it.rating) }.take(3),
+                if (Session.loggedIn) (p?.str("favorite_count")?.let { "$it posts" } ?: "Your favorites") else "Log in to see",
+                favPosts.filter { AppSettings.allows(it.rating) },
                 { if (Session.loggedIn) onFavorites() else onLogin() },
                 Modifier.weight(1f),
             )
@@ -157,7 +159,7 @@ fun AccountScreen(
         BackupRow(onBackup)
 
         if (Session.loggedIn && p != null) {
-            SectionTitle("Account info")
+            SectionHeader("Account info")
             Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 4.dp)) {
                 Text("Level", Modifier.weight(0.45f), fontWeight = FontWeight.Bold)
                 Text(Session.level, Modifier.weight(0.55f))
@@ -170,7 +172,7 @@ fun AccountScreen(
                     Text(v, Modifier.weight(0.55f))
                 }
             }
-            SectionTitle("Account")
+            SectionHeader("Account")
             MenuRow(if (refreshing) "Refreshing…" else "Refresh info") {
                 if (!refreshing) scope.launch {
                     refreshing = true
@@ -214,11 +216,6 @@ private fun Thumb(p: Post?, modifier: Modifier) {
     } else {
         Box(modifier.background(PinGray))
     }
-}
-
-@Composable
-private fun SectionTitle(text: String) {
-    Text(text, Modifier.padding(start = 24.dp, top = 24.dp, bottom = 8.dp), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Muted)
 }
 
 @Composable

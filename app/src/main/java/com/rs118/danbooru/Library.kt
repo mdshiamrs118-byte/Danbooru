@@ -1,5 +1,6 @@
 package com.rs118.danbooru
 
+import kotlinx.coroutines.CompletableDeferred
 import android.content.Context
 import android.net.Uri
 import android.widget.Toast
@@ -41,6 +42,10 @@ object Library {
         private set
     var cleaning by mutableStateOf(false)
         private set
+    /** False for the first moment after opening, while saved posts are still being read. */
+    var loaded by mutableStateOf(false)
+        private set
+    private val ready = CompletableDeferred<Unit>()
 
     val posts = mutableStateListOf<Post>()
 
@@ -59,17 +64,40 @@ object Library {
         Downloads.worker = ::fetch
         dir = File(app.filesDir, "saved").apply { mkdirs() }
         store = SavedFiles(dir, PhoneGallery(app))
-        val metas = dir.listFiles { f -> f.extension == "json" }.orEmpty().sortedByDescending { it.lastModified() }
-        for (m in metas) {
-            val p = runCatching { json.decodeFromString<Post>(m.readText()) }.getOrNull() ?: continue
-            val img = store.image(p.id)
-            val ref = store.ref(p.id)
-            if (img == null && ref == null) continue
-            if (img != null) files[p.id] = img
-            if (ref != null) inGallery[p.id] = ref
-            posts.add(p)
+        // reading every saved post takes a while with a big library, so it happens in the background
+        scope.launch {
+            try {
+                val found = withContext(Dispatchers.IO) { readSaved() }
+                for (item in found) {
+                    item.file?.let { files[item.post.id] = it }
+                    item.ref?.let { inGallery[item.post.id] = it }
+                }
+                posts.addAll(found.map { it.post })
+            } finally {
+                loaded = true
+                ready.complete(Unit)
+            }
+            refresh()
         }
-        refresh()
+    }
+
+    private class Found(val post: Post, val file: File?, val ref: String?)
+
+    private fun readSaved(): List<Found> =
+        dir.listFiles { f -> f.extension == "json" }.orEmpty()
+            .map { it to it.lastModified() }.sortedByDescending { it.second }
+            .mapNotNull { (meta, _) ->
+                val p = runCatching { json.decodeFromString<Post>(meta.readText()) }.getOrNull() ?: return@mapNotNull null
+                val img = store.image(p.id)
+                val ref = store.ref(p.id)
+                if (img == null && ref == null) null else Found(p, img, ref)
+            }
+
+    /** Waits until the saved posts have been read. */
+    suspend fun awaitReady() = ready.await()
+
+    private fun whenReady(action: () -> Unit) {
+        if (ready.isCompleted) action() else scope.launch { ready.await(); action() }
     }
 
     /** What to show for a saved post: the app copy, else the gallery copy, else null (load it online). */
@@ -81,27 +109,47 @@ object Library {
 
     fun isInGallery(id: Long): Boolean = inGallery[id] != null && missing[id] != true
 
-    /** Re-checks which gallery pictures still exist and how much space the app copies use. */
+    /** Checks every gallery file. Only for opening the app, the storage section and after a clean-up. */
     fun refresh() {
         scope.launch {
+            ready.await()
             val refs = inGallery.toMap()
-            val broken = withContext(Dispatchers.IO) { refs.filter { (id, ref) -> !store.usable(id, ref) }.keys }
-            // after a restore the same file may sit at another address: find it by name
-            val found = if (broken.isEmpty()) emptySet() else fileLock.withLock {
-                withContext(Dispatchers.IO) { broken.filter { store.relink(it) }.toSet() }
-            }
-            found.forEach { id -> store.ref(id)?.let { inGallery[id] = it } }
-            val gone = broken - found
-            val (count, bytes) = withContext(Dispatchers.IO) { store.usage() }
+            val gone = unreadable(refs)
             missing.clear()
             gone.forEach { missing[it] = true }
-            usage = Usage(
-                appImages = count,
-                appBytes = bytes,
-                galleryOnly = posts.count { files[it.id] == null && isInGallery(it.id) },
-                missing = posts.count { files[it.id] == null && !isInGallery(it.id) },
-            )
+            updateUsage()
         }
+    }
+
+    /** Checks the gallery file of one post (it may have been deleted since the app opened). */
+    fun check(id: Long) {
+        scope.launch {
+            ready.await()
+            val ref = inGallery[id] ?: return@launch
+            if (id in unreadable(mapOf(id to ref))) missing[id] = true else missing.remove(id)
+            updateUsage()
+        }
+    }
+
+    /** The posts of [refs] whose gallery file can't be read, after looking for moved ones by name. */
+    private suspend fun unreadable(refs: Map<Long, String>): Set<Long> {
+        val broken = withContext(Dispatchers.IO) { refs.filter { (id, ref) -> !store.usable(id, ref) }.keys }
+        if (broken.isEmpty()) return emptySet()
+        // after a restore the same file may sit at another address
+        val found = fileLock.withLock { withContext(Dispatchers.IO) { broken.filter { store.relink(it) }.toSet() } }
+        found.forEach { id -> store.ref(id)?.let { inGallery[id] = it } }
+        return broken - found
+    }
+
+    /** Recounts the storage numbers without opening any gallery file. */
+    private suspend fun updateUsage() {
+        val (count, bytes) = withContext(Dispatchers.IO) { store.usage() }
+        usage = Usage(
+            appImages = count,
+            appBytes = bytes,
+            galleryOnly = posts.count { files[it.id] == null && isInGallery(it.id) },
+            missing = posts.count { files[it.id] == null && !isInGallery(it.id) },
+        )
     }
 
     /** Reads again where the image of [id] lives. */
@@ -114,7 +162,7 @@ object Library {
     }
 
     /** "Save to gallery" for an already saved post. The app copy is dropped once the gallery has it. */
-    fun saveToGallery(p: Post) = GalleryPermission.then(app) { copyToGallery(p) }
+    fun saveToGallery(p: Post) = whenReady { GalleryPermission.then(app) { copyToGallery(p) } }
 
     private fun copyToGallery(p: Post) {
         if (files[p.id] == null) {
@@ -127,14 +175,14 @@ object Library {
         scope.launch {
             val ok = fileLock.withLock { withContext(Dispatchers.IO) { store.moveToGallery(p.id) } }
             reload(p.id)
-            refresh()
+            updateUsage()
             if (ok) popup("Saved to gallery") else toast("Couldn't save to gallery")
         }
     }
 
     /** Removes app copies that the gallery already has, and leftovers of unfinished downloads. */
     fun cleanUp() {
-        if (cleaning) return
+        if (cleaning || !loaded) return
         cleaning = true
         scope.launch {
             try {
@@ -156,7 +204,7 @@ object Library {
 
     fun toast(msg: String) = Toast.makeText(app, msg, Toast.LENGTH_SHORT).show()
 
-    fun save(p: Post) = GalleryPermission.then(app, AppSettings.galleryCopy && !isSaved(p.id)) { download(p) }
+    fun save(p: Post) = whenReady { GalleryPermission.then(app, AppSettings.galleryCopy && !isSaved(p.id)) { download(p) } }
 
     private fun download(p: Post) {
         if (isSaved(p.id)) { popup("Already downloaded"); return }
@@ -171,7 +219,7 @@ object Library {
     }
 
     /** Queues the ones not saved yet, with a single popup when the last of them is finished. */
-    fun saveAll(list: List<Post>) = GalleryPermission.then(app, AppSettings.galleryCopy) { downloadAll(list) }
+    fun saveAll(list: List<Post>) = whenReady { GalleryPermission.then(app, AppSettings.galleryCopy) { downloadAll(list) } }
 
     private fun downloadAll(list: List<Post>) {
         val todo = list.filter { !isSaved(it.id) && Downloads.task(it.id) == null }
@@ -180,16 +228,16 @@ object Library {
             return
         }
         val skipped = list.size - todo.size
-        popup("${imageCount(todo.size)} downloading" + if (skipped > 0) ", $skipped skipped" else "")
+        popup("${mediaCount(todo)} downloading" + if (skipped > 0) ", $skipped skipped" else "")
         var left = todo.size
-        var ok = 0
+        val done = ArrayList<Post>()
         todo.forEach { p ->
             enqueue(p) { success ->
-                if (success) ok++
+                if (success) done.add(p)
                 if (--left == 0) {
-                    val failed = todo.size - ok
-                    if (ok > 0) Interests.likesChanged()
-                    popup(if (failed == 0) "${imageCount(ok)} downloaded!" else "${imageCount(ok)} downloaded, $failed failed")
+                    val failed = todo.size - done.size
+                    if (done.isNotEmpty()) Interests.likesChanged()
+                    popup(if (failed == 0) "${mediaCount(done)} downloaded!" else "${mediaCount(done)} downloaded, $failed failed")
                 }
             }
         }
@@ -233,7 +281,7 @@ object Library {
             }
             reload(p.id)
             if (!isSaved(p.id)) posts.add(0, p)
-            refresh()
+            updateUsage()
             return true
         } catch (e: CancellationException) {
             throw e
@@ -250,7 +298,7 @@ object Library {
         inGallery.remove(p.id)
         missing.remove(p.id)
         posts.removeAll { it.id == p.id }
-        refresh()
+        scope.launch { updateUsage() }
         Interests.likesChanged()
     }
 }

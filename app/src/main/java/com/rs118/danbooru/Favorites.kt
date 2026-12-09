@@ -1,5 +1,6 @@
 package com.rs118.danbooru
 
+import java.util.concurrent.Executors
 import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -41,7 +42,20 @@ object Favorites {
         }
     }
 
-    private fun save() { runCatching { file.writeText(json.encodeToString(Cache(owner, all.toList()))) } }
+    // one thread, so writes happen in order and away from the screen thread
+    private val writer = Executors.newSingleThreadExecutor()
+
+    private fun save() {
+        val snapshot = Cache(owner, all.toList())
+        writer.execute {
+            runCatching {
+                // written aside first, so a half-written file never replaces a good one
+                val part = File(file.path + ".part")
+                part.writeText(json.encodeToString(snapshot))
+                if (!part.renameTo(file)) error("rename failed")
+            }
+        }
+    }
 
     /**
      * Loads the list from Danbooru if it is old. Keeps the last copy when the network fails.
@@ -126,9 +140,9 @@ object Favorites {
         if (!Session.loggedIn) { Library.toast("Log in to favorite posts"); return }
         if (addingMany) return
         addingMany = true
-        Library.popup("Adding ${imageCount(list.size)} to Favorites…")
+        Library.popup("Adding ${mediaCount(list)} to Favorites…")
         scope.launch {
-            var ok = 0
+            val added = ArrayList<Post>()
             var failed = 0
             try {
                 for (p in list) {
@@ -139,7 +153,7 @@ object Favorites {
                             set(p, true)
                         }
                         state[key(p.id)] = true
-                        ok++
+                        added.add(p)
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
@@ -150,7 +164,7 @@ object Favorites {
                 }
                 Interests.likesChanged()
                 Library.popup(
-                    if (failed == 0) "${imageCount(ok)} added to Favorites" else "${imageCount(ok)} added to Favorites, $failed failed"
+                    if (failed == 0) "${mediaCount(added)} added to Favorites" else "${mediaCount(added)} added to Favorites, $failed failed"
                 )
             } finally {
                 addingMany = false

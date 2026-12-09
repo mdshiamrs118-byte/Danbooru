@@ -25,7 +25,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.MoreVert
@@ -52,7 +51,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -64,18 +62,6 @@ import com.rs118.danbooru.DanbooruApi
 import com.rs118.danbooru.TagRow
 import com.rs118.danbooru.TagsViewModel
 import kotlinx.coroutines.delay
-
-private fun tagColor(c: Int) = when (c) {
-    1 -> tagColor(0xFFC00004)
-    3 -> tagColor(0xFFA800AA)
-    4 -> tagColor(0xFF00AB2C)
-    5 -> tagColor(0xFFD97B00)
-    else -> tagColor(0xFF0075F8)
-}
-
-private fun categoryName(c: Int) = when (c) {
-    1 -> "Artist"; 3 -> "Copyright"; 4 -> "Character"; 5 -> "Meta"; else -> "General"
-}
 
 private fun countText(n: Long): String = when {
     n >= 1_000_000 -> String.format(java.util.Locale.US, "%.1fM", n / 1_000_000.0)
@@ -112,9 +98,7 @@ fun TagsScreen(vm: TagsViewModel, onBack: () -> Unit, onSearch: (String) -> Unit
     LaunchedEffect(nearEnd, vm.tags.size) { if (nearEnd && AppSettings.tagEndless) vm.loadMore() }
 
     Column(Modifier.fillMaxSize().background(AppBackground).statusBarsPadding()) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
-            Text("Tags", Modifier.weight(1f), fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        TitleBar("Tags", onBack) {
             IconButton(onClick = { filtersOpen = !filtersOpen }) {
                 Icon(Icons.Filled.FilterList, "Filters", tint = if (filtersOpen) PinRed else TextColor)
             }
@@ -235,7 +219,7 @@ fun TagsScreen(vm: TagsViewModel, onBack: () -> Unit, onSearch: (String) -> Unit
     details?.let { t ->
         AlertDialog(
             onDismissRequest = { details = null },
-            title = { Text(t.name.replace('_', ' '), color = tagColor(t.category)) },
+            title = { Text(t.name.replace('_', ' '), color = categoryColor(t.category)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     DetailLine("Category", categoryName(t.category))
@@ -260,10 +244,10 @@ private fun TagCard(tag: TagRow, onClick: () -> Unit, onSeeMore: () -> Unit, onC
             .padding(start = 12.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(8.dp).clip(CircleShape).background(tagColor(tag.category)))
+        Box(Modifier.size(8.dp).clip(CircleShape).background(categoryColor(tag.category)))
         Column(Modifier.weight(1f).padding(start = 10.dp)) {
             Text(
-                tag.name.replace('_', ' '), color = tagColor(tag.category), fontSize = 15.sp,
+                tag.name.replace('_', ' '), color = categoryColor(tag.category), fontSize = 15.sp,
                 fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             Text(

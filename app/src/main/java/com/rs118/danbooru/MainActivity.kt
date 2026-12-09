@@ -44,7 +44,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.rs118.danbooru.ui.AccountScreen
@@ -90,6 +89,9 @@ data class Open(
 /** A running slideshow: the list it plays through, where it started and how to load more. */
 data class Slide(val list: List<Post>, val start: Int, val more: () -> Unit)
 
+/** A page opened on top of the three tabs. */
+private enum class Page { Saved, Theme, Downloads, Settings, Recommendations, Tags, Login, Backup }
+
 @Composable
 fun App() {
     val vm: FeedViewModel = viewModel()
@@ -99,7 +101,7 @@ fun App() {
     val history = remember { HistoryStore(ctx.applicationContext) }
     var tab by remember { mutableIntStateOf(0) }                 // 0 Home, 1 Search, 2 Account
     var homeTop by remember { mutableIntStateOf(0) }             // +1 each time Home is tapped while on Home
-    var page by remember { mutableStateOf<String?>(null) }       // "saved" | "theme" | "downloads" | "login" | "settings" | "tags" | "reco" | "backup" overlay
+    var page by remember { mutableStateOf<Page?>(null) }
     val stack = remember { mutableStateListOf<Open>() }          // last = on screen
     val feeds = remember { mutableMapOf<Long, RelatedFeed>() }
     var sheet by remember { mutableStateOf<Post?>(null) }        // post whose 3-dot menu is open
@@ -175,19 +177,19 @@ fun App() {
             0 -> HomeScreen(
                 vm, homeState, barsVisible, { barsVisible = it },
                 onOpen = { stack.add(Open(it, vm.posts, vm::loadMore)) }, onMore = { sheet = it },
-                onSeeAllTags = { page = "tags" },
+                onSeeAllTags = { page = Page.Tags },
             )
             1 -> SearchScreen(history, onSearch = { vm.search(it); tab = 0 })
             else -> AccountScreen(
-                onLogin = { page = "login" },
-                onSaved = { page = "saved" },
+                onLogin = { page = Page.Login },
+                onSaved = { page = Page.Saved },
                 onFavorites = {
                     Session.name?.let { vm.search("ordfav:${it.replace(' ', '_')}"); tab = 0 }
                 },
-                onDownloading = { page = "downloads" },
-                onTheme = { page = "theme" },
-                onSettings = { page = "settings" },
-                onBackup = { page = "backup" },
+                onDownloading = { page = Page.Downloads },
+                onTheme = { page = Page.Theme },
+                onSettings = { page = Page.Settings },
+                onBackup = { page = Page.Backup },
             )
         }
         // the bottom buttons hide and show together with the home top bar (and make way for the selection bar)
@@ -201,7 +203,7 @@ fun App() {
         }
 
         when (page) {
-            "saved" -> {
+            Page.Saved -> {
                 BackHandler { page = null }
                 SavedScreen(
                     onBack = { page = null },
@@ -209,27 +211,27 @@ fun App() {
                     onMore = { sheet = it },
                 )
             }
-            "theme" -> {
+            Page.Theme -> {
                 BackHandler { page = null }
                 ThemeScreen(onBack = { page = null })
             }
-            "backup" -> {
+            Page.Backup -> {
                 BackHandler { page = null }
                 BackupScreen(onBack = { page = null })
             }
-            "downloads" -> {
+            Page.Downloads -> {
                 BackHandler { page = null }
                 DownloadsScreen(onBack = { page = null })
             }
-            "settings" -> {
+            Page.Settings -> {
                 BackHandler { page = null }
-                SettingsScreen(history, onBack = { page = null }, onRecommendations = { page = "reco" })
+                SettingsScreen(history, onBack = { page = null }, onRecommendations = { page = Page.Recommendations })
             }
-            "reco" -> {
-                BackHandler { page = "settings" }
-                RecommendationsScreen(onBack = { page = "settings" })
+            Page.Recommendations -> {
+                BackHandler { page = Page.Settings }
+                RecommendationsScreen(onBack = { page = Page.Settings })
             }
-            "tags" -> {
+            Page.Tags -> {
                 BackHandler { page = null }
                 TagsScreen(
                     tagsVm,
@@ -237,7 +239,8 @@ fun App() {
                     onSearch = { vm.search(it); stack.clear(); page = null; tab = 0 },
                 )
             }
-            "login" -> LoginScreen(onDone = { page = null }, onClose = { page = null })
+            Page.Login -> LoginScreen(onDone = { page = null }, onClose = { page = null })
+            null -> {}
         }
 
         stack.lastOrNull()?.let { cur ->

@@ -23,7 +23,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rs118.danbooru.Library
-import com.rs118.danbooru.imageCount
+import com.rs118.danbooru.itemCount
 
 private val readPermissions: Array<String>
     get() = if (Build.VERSION.SDK_INT >= 33) {
@@ -51,7 +51,7 @@ fun GalleryAccessCard() {
             .background(PinGray).padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp)
     ) {
         Text(
-            "${imageCount(missing)} can't be read from your gallery. Allow access to show them from your phone.",
+            "${itemCount(missing)} can't be read from your gallery. Allow access to show them from your phone.",
             fontSize = 14.sp,
         )
         TextButton(onClick = { ask.launch(readPermissions) }) { Text("Allow access") }

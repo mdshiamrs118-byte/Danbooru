@@ -22,7 +22,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Edit
@@ -66,7 +65,7 @@ fun ThemeScreen(onBack: () -> Unit) {
         return
     }
     Column(Modifier.fillMaxSize().background(AppBackground).statusBarsPadding()) {
-        TitleRow("Theme", onBack)
+        TitleBar("Theme", onBack)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 40.dp)) {
             Button(
                 onClick = {
@@ -76,26 +75,13 @@ fun ThemeScreen(onBack: () -> Unit) {
                 modifier = Modifier.fillMaxWidth(),
             ) { Text("Create custom theme", fontWeight = FontWeight.Bold) }
             if (Themes.custom.isNotEmpty()) {
-                Section("Your themes")
+                SectionHeader("Your themes", Modifier.padding(start = 8.dp, top = 20.dp, bottom = 8.dp))
                 ThemeGrid(Themes.custom.toList()) { editing = it }
             }
-            Section("Presets")
+            SectionHeader("Presets", Modifier.padding(start = 8.dp, top = 20.dp, bottom = 8.dp))
             ThemeGrid(Themes.presets, onEdit = null)
         }
     }
-}
-
-@Composable
-private fun TitleRow(title: String, onBack: () -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
-        Text(title, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-    }
-}
-
-@Composable
-private fun Section(text: String) {
-    Text(text, Modifier.padding(start = 8.dp, top = 20.dp, bottom = 8.dp), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Muted)
 }
 
 @Composable
@@ -165,7 +151,7 @@ private fun ThemeEditor(start: AppTheme, onClose: () -> Unit) {
     val exists = Themes.custom.any { it.id == start.id }
 
     Column(Modifier.fillMaxSize().background(AppBackground).statusBarsPadding().imePadding()) {
-        TitleRow(if (exists) "Edit theme" else "New theme", onClose)
+        TitleBar(if (exists) "Edit theme" else "New theme", onClose)
         Box(Modifier.padding(horizontal = 16.dp)) { Preview(t) }   // stays in view while you scroll
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
             OutlinedTextField(
@@ -178,7 +164,7 @@ private fun ThemeEditor(start: AppTheme, onClose: () -> Unit) {
             if (contrast(t.text, t.background) < 3.0 || contrast(t.text, t.surface) < 3.0) {
                 Text("Text may be hard to read on these colors.", Modifier.padding(top = 8.dp), color = PinRed, fontSize = 13.sp)
             }
-            Section("Colors")
+            SectionHeader("Colors", Modifier.padding(start = 8.dp, top = 20.dp, bottom = 8.dp))
             Part.entries.forEach { p ->
                 Row(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
@@ -191,7 +177,7 @@ private fun ThemeEditor(start: AppTheme, onClose: () -> Unit) {
                 }
                 if (open == p) ColorPicker(p, t.get(p)) { t = t.with(p, it) }
             }
-            Section("Images")
+            SectionHeader("Images", Modifier.padding(start = 8.dp, top = 20.dp, bottom = 8.dp))
             Text("Corner roundness: ${t.radius}")
             Slider(value = t.radius.toFloat(), onValueChange = { t = t.copy(radius = it.roundToInt()) }, valueRange = 0f..28f)
             Text("Space between images: ${t.gap}")

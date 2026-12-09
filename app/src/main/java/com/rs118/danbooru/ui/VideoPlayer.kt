@@ -1,5 +1,9 @@
 package com.rs118.danbooru.ui
 
+import androidx.compose.runtime.key
+import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.cache.CacheDataSource
+import com.rs118.danbooru.VideoCache
 import android.app.Activity
 import android.content.pm.ActivityInfo
 import android.net.Uri
@@ -89,27 +93,36 @@ object Playback {
     val positions = HashMap<Long, Long>()
 }
 
-/** A player for [post] that starts playing at once. Released when the page goes away. */
+/**
+ * A player for [post] that starts playing at once. Released when the page goes away.
+ * In the [slideshow] it plays once from the start, and where you left the video is not touched.
+ */
 @Composable
-fun rememberVideoPlayer(post: Post): ExoPlayer {
+fun rememberVideoPlayer(post: Post, slideshow: Boolean = false): ExoPlayer {
     val ctx = LocalContext.current
     val owner = LocalLifecycleOwner.current
     val player = remember(post.id) {
         val http = DefaultHttpDataSource.Factory().setUserAgent("Danbooru/0.1 (Android)")
-        val source = DefaultMediaSourceFactory(DefaultDataSource.Factory(ctx, http))
-        // the saved copy (app file or gallery) when there is one, else stream it
+                // the saved copy (app file or gallery) when there is one, else stream it
         val uri = when (val local = Library.local(post.id)) {
             is File -> Uri.fromFile(local)
             is Uri -> local
             else -> Uri.parse(post.videoUrl.orEmpty())
         }
+        val direct = DefaultDataSource.Factory(ctx, http)
+        // only streamed videos go through the cache; saved ones are already on the phone
+        val data: DataSource.Factory = if (uri.scheme?.startsWith("http") == true) {
+            CacheDataSource.Factory().setCache(VideoCache.get(ctx)).setUpstreamDataSourceFactory(direct)
+                .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+        } else direct
+        val source = DefaultMediaSourceFactory(data)
         // other audio keeps playing alongside; unplugging or disconnecting headphones pauses the video
         ExoPlayer.Builder(ctx).setMediaSourceFactory(source).setHandleAudioBecomingNoisy(true).build().apply {
             setMediaItem(MediaItem.fromUri(uri))
-            repeatMode = if (Playback.loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+            repeatMode = if (Playback.loop && !slideshow) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
             volume = if (Playback.muted) 0f else 1f
             setPlaybackSpeed(Playback.speed)
-            seekTo(Playback.positions[post.id] ?: 0L)
+            seekTo(if (slideshow) 0L else Playback.positions[post.id] ?: 0L)
             prepare()
             playWhenReady = true
         }
@@ -119,12 +132,14 @@ fun rememberVideoPlayer(post: Post): ExoPlayer {
         owner.lifecycle.addObserver(observer)
         onDispose {
             owner.lifecycle.removeObserver(observer)
-            val end = player.playbackState == Player.STATE_ENDED
-            Playback.positions[post.id] = if (end) 0L else player.currentPosition
+            if (!slideshow) {
+                val end = player.playbackState == Player.STATE_ENDED
+                Playback.positions[post.id] = if (end) 0L else player.currentPosition
+            }
             player.release()
         }
     }
-    LaunchedEffect(player, Playback.covered) { if (Playback.covered) player.pause() }
+    LaunchedEffect(player, Playback.covered) { if (Playback.covered && !slideshow) player.pause() }
     return player
 }
 
@@ -153,7 +168,6 @@ fun VideoView(
     var scrubbing by remember { mutableStateOf<Float?>(null) }
     var speedMenu by remember { mutableStateOf(false) }
     val view = LocalView.current
-    val ratio = if (post.width > 0 && post.height > 0) post.width.toFloat() / post.height else 16f / 9f
 
     LaunchedEffect(player) {
         while (true) {
@@ -194,13 +208,7 @@ fun VideoView(
         },
         Alignment.Center,
     ) {
-        BoxFit(ratio) { fit ->
-            AndroidView(
-                factory = { TextureView(it).also { texture -> player.setVideoTextureView(texture) } },
-                onRelease = { player.clearVideoTextureView(it) },
-                modifier = fit,
-            )
-        }
+        VideoSurface(player, post)
 
         if (buffering && !failed) CircularProgressIndicator(color = Color.White)
         if (failed) {
@@ -289,6 +297,22 @@ fun VideoView(
                     }
                 }
             }
+        }
+    }
+}
+
+/** Just the moving picture, as large as fits, with no controls. */
+@Composable
+fun VideoSurface(player: ExoPlayer, post: Post) {
+    val ratio = if (post.width > 0 && post.height > 0) post.width.toFloat() / post.height else 16f / 9f
+    BoxFit(ratio) { fit ->
+        // a new view for each player, so the slideshow can go from one video to the next
+        key(player) {
+            AndroidView(
+                factory = { TextureView(it).also { texture -> player.setVideoTextureView(texture) } },
+                onRelease = { player.clearVideoTextureView(it) },
+                modifier = fit,
+            )
         }
     }
 }
