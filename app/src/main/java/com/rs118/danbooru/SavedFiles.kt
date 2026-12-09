@@ -11,6 +11,8 @@ interface Gallery {
     fun open(ref: String): InputStream?
     /** Copies [file] into the gallery. Null when that failed. */
     fun add(file: File, id: Long, ext: String): String?
+    /** False when [ref] now points to some other file, which can happen on a new phone. */
+    fun belongs(ref: String, id: Long): Boolean = true
 }
 
 /**
@@ -38,6 +40,18 @@ class SavedFiles(private val dir: File, private val gallery: Gallery) {
 
     fun exists(ref: String): Boolean =
         runCatching { gallery.open(ref)?.use { it.read(); true } ?: false }.getOrDefault(false)
+
+    /** The gallery file at [ref] can be read and is this post's. */
+    fun usable(id: Long, ref: String): Boolean =
+        runCatching { gallery.belongs(ref, id) }.getOrDefault(false) && exists(ref)
+
+    /** Looks for post [id] in the gallery by its file name and records where it is. */
+    fun relink(id: Long): Boolean {
+        val found = runCatching { gallery.candidates(id) }.getOrDefault(emptyList())
+            .firstOrNull { usable(id, it) } ?: return false
+        record(id).writeText(found)
+        return true
+    }
 
     private fun identical(file: File, ref: String): Boolean = runCatching {
         gallery.open(ref)?.use { other ->

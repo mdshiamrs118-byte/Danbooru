@@ -75,14 +75,14 @@ fun BackupRow(onClick: () -> Unit) {
 @Composable
 fun BackupScreen(onBack: () -> Unit) {
     val ctx = LocalContext.current
-    var chosen by remember { mutableStateOf(BackupPart.values().toSet()) }
+    var chosen by remember { mutableStateOf(BackupPart.defaults) }
     var expanded by remember { mutableStateOf(false) }
     var picked by remember { mutableStateOf<Uri?>(null) }
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
         if (uri != null) {
             val parts = chosen
             // reading gallery files needs storage access on Android 8 and 9
-            GalleryPermission.then(ctx, BackupPart.SAVED in parts) { Backup.create(ctx, uri, parts) }
+            GalleryPermission.then(ctx, BackupPart.GALLERY in parts) { Backup.create(ctx, uri, parts) }
         }
     }
     val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> picked = uri }
@@ -104,6 +104,7 @@ fun BackupScreen(onBack: () -> Unit) {
                         busy != null -> busy
                         chosen.isEmpty() -> "Choose at least one thing below"
                         chosen.size == BackupPart.values().size -> "Everything"
+                        chosen == BackupPart.defaults -> "Everything except gallery files and account"
                         else -> BackupPart.values().filter { it in chosen }.joinToString { it.label }
                     },
                     ready,
@@ -126,8 +127,15 @@ fun BackupScreen(onBack: () -> Unit) {
                             val on = part in chosen
                             Row(
                                 Modifier.fillMaxWidth().toggleable(value = on, enabled = busy == null, role = Role.Checkbox) {
-                                    chosen = if (it) chosen + part else chosen - part
-                                }.padding(horizontal = 16.dp, vertical = 8.dp),
+                                    var next = if (it) chosen + part else chosen - part
+                                    // gallery files go together with the saved list
+                                    if (it && part == BackupPart.GALLERY) next = next + BackupPart.SAVED
+                                    if (!it && part == BackupPart.SAVED) next = next - BackupPart.GALLERY
+                                    chosen = next
+                                }.padding(
+                                    start = if (part == BackupPart.GALLERY) 32.dp else 16.dp,
+                                    end = 16.dp, top = 8.dp, bottom = 8.dp,
+                                ),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Column(Modifier.weight(1f)) {
@@ -148,7 +156,7 @@ fun BackupScreen(onBack: () -> Unit) {
                 }
             }
             Text(
-                "Your login is never included in a backup.",
+                "Your login is only included if you tick Account.",
                 Modifier.padding(horizontal = 8.dp, vertical = 12.dp), fontSize = 13.sp, color = Muted,
             )
         }

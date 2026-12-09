@@ -11,13 +11,18 @@ import java.util.zip.ZipOutputStream
 
 /** The things a backup can hold; you pick which ones. */
 enum class BackupPart(val id: String, val label: String, val detail: String) {
-    SAVED("saved", "Saved images and videos", "Includes the ones kept in your gallery"),
+    SAVED("saved", "Saved images and videos", "Files kept in the app, and the list of the ones in your gallery"),
+    GALLERY("gallery", "Include files from the gallery", "Copies those files into the backup too. Much bigger file"),
     SETTINGS("settings", "Settings", "Browsing, ratings, slideshow and downloads"),
     RECOMMENDATIONS("recommendations", "Recommendations", "For You tags, switches and the favorites copy"),
     THEMES("themes", "Themes", "Chosen theme and your own themes"),
-    HISTORY("history", "Search history", "Your recent searches");
+    HISTORY("history", "Search history", "Your recent searches"),
+    ACCOUNT("account", "Account", "Your login. Anyone who gets the file can use your account");
 
     companion object {
+        /** Ticked when the page opens. Gallery files and the login have to be asked for. */
+        val defaults: Set<BackupPart> get() = values().toSet() - GALLERY - ACCOUNT
+
         private val recommendationKeys = setOf("interests", "learn", "explore_chips", "use_saved", "use_favorites", "use_search")
 
         /** Which part a stored setting belongs to. */
@@ -25,6 +30,7 @@ enum class BackupPart(val id: String, val label: String, val detail: String) {
             key.startsWith("reco_") || key in recommendationKeys -> RECOMMENDATIONS
             key == "theme" || key == "themes_custom" -> THEMES
             key == "history" -> HISTORY
+            key in BackupFormat.secretKeys -> ACCOUNT
             else -> SETTINGS
         }
     }
@@ -37,7 +43,7 @@ enum class BackupPart(val id: String, val label: String, val detail: String) {
  */
 object BackupFormat {
     private const val MARK = "danbooru-backup 1"
-    /** The login session is never written to a backup or taken from one. */
+    /** The login session: only written or taken when the account is picked. */
     val secretKeys = setOf("cookie", "profile")
     // post data, the file inside the app (picture or video), where its gallery copy is, a video's still
     private val savedName = Regex("""\d+\.(json|jpg|jpeg|png|gif|webp|avif|bmp|JPG|PNG|mp4|webm|gallery|thumb)""")
@@ -62,8 +68,10 @@ object BackupFormat {
     fun write(
         out: OutputStream, prefs: Map<String, Any?>, savedDir: File, favorites: File,
         gallery: List<GalleryImage> = emptyList(),
-        parts: Set<BackupPart> = BackupPart.values().toSet(),
+        parts: Set<BackupPart> = BackupPart.defaults,
     ): Int {
+        // when logged out there is no account to save; listing it would log you out on restore
+        val held = if ((prefs["cookie"] as? String).isNullOrBlank()) parts - BackupPart.ACCOUNT else parts
         val found = if (BackupPart.SAVED in parts) savedDir.listFiles().orEmpty() else emptyArray<File>()
         val files = found.filter { it.isFile && savedName.matches(it.name) }
         // a post needs its data and a file or gallery record: one still downloading has neither yet
@@ -71,7 +79,8 @@ object BackupFormat {
             own.any { it.extension == "json" } && own.any { it.extension != "json" && it.extension != "thumb" }
         }
         val keep = posts.values.flatten()
-        val pulled = gallery.filter { g ->
+        val wanted = if (BackupPart.GALLERY in parts) gallery else emptyList()
+        val pulled = wanted.filter { g ->
             val own = posts["${g.id}"] ?: return@filter false
             own.none { it.name == "${g.id}.${g.ext}" } && savedName.matches("${g.id}.${g.ext}") && g.readable()
         }
@@ -83,8 +92,8 @@ object BackupFormat {
                 zip.putNextEntry(ZipEntry(name)); zip.write(bytes); zip.closeEntry()
             }
             put("backup.txt", MARK.toByteArray())
-            put("parts.txt", parts.joinToString("\n") { it.id }.toByteArray())
-            put("prefs.txt", encode(prefs.filterKeys { it !in secretKeys && BackupPart.of(it) in parts }).toByteArray())
+            put("parts.txt", held.joinToString("\n") { it.id }.toByteArray())
+            put("prefs.txt", encode(prefs.filterKeys { BackupPart.of(it) in held }).toByteArray())
             put("times.txt", times.joinToString("\n").toByteArray())
             if (BackupPart.RECOMMENDATIONS in parts && favorites.isFile) put("favorites.json", favorites.readBytes())
             for (f in keep) {
@@ -136,10 +145,11 @@ object BackupFormat {
         if (mark != MARK || p == null) throw IOException("Not a Danbooru backup file")
         // a file cut short would be missing some of the entries listed in times.txt
         if (!files.map { it.name }.containsAll(times.keys)) throw IOException("The backup file is incomplete")
-        // backups made before parts could be picked hold everything
-        val parts = listed?.let { ids -> BackupPart.values().filter { it.id in ids }.toSet() } ?: BackupPart.values().toSet()
+        // backups made before parts could be picked have no list; they never held the login
+        var parts = listed?.let { ids -> BackupPart.values().filter { it.id in ids }.toSet() } ?: BackupPart.defaults
+        if ((p["cookie"] as? String).isNullOrBlank()) parts = parts - BackupPart.ACCOUNT
         return Contents(
-            p.filterKeys { it !in secretKeys && BackupPart.of(it) in parts },
+            p.filterKeys { BackupPart.of(it) in parts },
             files.map { it to (times[it.name] ?: 0L) }, favorites, parts,
         )
     }

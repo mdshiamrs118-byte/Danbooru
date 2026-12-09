@@ -85,7 +85,13 @@ object Library {
     fun refresh() {
         scope.launch {
             val refs = inGallery.toMap()
-            val gone = withContext(Dispatchers.IO) { refs.filterValues { !store.exists(it) }.keys }
+            val broken = withContext(Dispatchers.IO) { refs.filter { (id, ref) -> !store.usable(id, ref) }.keys }
+            // after a restore the same file may sit at another address: find it by name
+            val found = if (broken.isEmpty()) emptySet() else fileLock.withLock {
+                withContext(Dispatchers.IO) { broken.filter { store.relink(it) }.toSet() }
+            }
+            found.forEach { id -> store.ref(id)?.let { inGallery[id] = it } }
+            val gone = broken - found
             val (count, bytes) = withContext(Dispatchers.IO) { store.usage() }
             missing.clear()
             gone.forEach { missing[it] = true }

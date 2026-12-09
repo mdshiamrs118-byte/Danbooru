@@ -52,6 +52,13 @@ class PhoneGallery(private val app: Context) : Gallery {
         return out
     }
 
+    override fun belongs(ref: String, id: Long): Boolean = runCatching {
+        val uri = Uri.parse(ref)
+        if (uri.scheme == "file") isCopyOf(uri.lastPathSegment.orEmpty(), id)
+        else app.contentResolver.query(uri, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)
+            ?.use { c -> c.moveToNext() && isCopyOf(c.getString(0).orEmpty(), id) } ?: false
+    }.getOrDefault(false)
+
     override fun open(ref: String): InputStream? =
         runCatching { app.contentResolver.openInputStream(Uri.parse(ref)) }.getOrNull()
 

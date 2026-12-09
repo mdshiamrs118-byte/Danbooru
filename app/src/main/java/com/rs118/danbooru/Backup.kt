@@ -36,13 +36,14 @@ object Backup {
                     // "wt" empties an existing file first
                     val out = app.contentResolver.openOutputStream(to, "wt") ?: error("Can't write there")
                     val saved = File(app.filesDir, "saved")
-                    val gallery = if (BackupPart.SAVED in parts) galleryOnly(app, saved) else emptyList()
+                    val gallery = if (BackupPart.GALLERY in parts) galleryOnly(app, saved) else emptyList()
                     val unreadable = gallery.count { !it.readable() }
                     BackupFormat.write(out, settings, saved, File(app.filesDir, "favorites.json"), gallery, parts) to unreadable
                 }
                 Library.popup(
-                    "Backup made: " + BackupPart.values().filter { it in parts }
+                    "Backup made: " + BackupPart.values().filter { it in parts && it != BackupPart.GALLERY }
                         .joinToString { if (it == BackupPart.SAVED) imageCount(n) else it.label.lowercase() } +
+                        (if (BackupPart.GALLERY in parts) " (with gallery files)" else "") +
                         if (unread > 0) ". $unread not found in the gallery, only their details were saved" else ""
                 )
             } catch (e: Exception) {
@@ -98,7 +99,7 @@ object Backup {
                 if (Downloads.tasks.isNotEmpty()) error("A download started; try again when it is done")
                 // written and restarted without pausing, so nothing can overwrite the restored settings
                 val edit = prefs(app).edit()
-                prefs(app).all.keys.filter { it !in BackupFormat.secretKeys && BackupPart.of(it) in data.parts }
+                prefs(app).all.keys.filter { BackupPart.of(it) in data.parts }
                     .forEach { edit.remove(it) }
                 for ((key, v) in data.prefs) {
                     when (v) {

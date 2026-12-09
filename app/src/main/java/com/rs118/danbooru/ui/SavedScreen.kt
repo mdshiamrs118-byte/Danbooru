@@ -46,6 +46,7 @@ fun SavedScreen(onBack: () -> Unit, onOpen: (Post) -> Unit, onMore: (Post) -> Un
                 Text("Saved", Modifier.weight(1f), fontSize = 22.sp, fontWeight = FontWeight.Bold)
                 Text("${Library.posts.size}", color = Muted)
             }
+            GalleryAccessCard()
             if (Library.posts.isEmpty()) {
                 Box(Modifier.fillMaxSize().padding(32.dp), Alignment.Center) {
                     Text(
