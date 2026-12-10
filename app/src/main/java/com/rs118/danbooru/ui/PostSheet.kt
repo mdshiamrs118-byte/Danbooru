@@ -18,7 +18,9 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.background
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -84,7 +86,7 @@ import com.rs118.danbooru.statusName
 import com.rs118.danbooru.tagList
 import com.rs118.danbooru.title
 
-private data class TagGroup(val title: String, val tags: List<String>, val color: Color, val open: Boolean)
+private data class TagGroup(val title: String, val tags: List<String>, val color: Color, val open: Boolean, val category: Int)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -99,11 +101,11 @@ fun PostSheet(
     var infoOpen by remember { mutableStateOf(false) }
     val groups = remember(post.id) {
         listOf(
-            TagGroup("Artist", post.artist.tagList(), categoryColor(1), true),
-            TagGroup("Copyright", post.copyright.tagList(), categoryColor(3), true),
-            TagGroup("Character", post.character.tagList(), categoryColor(4), true),
-            TagGroup("General", post.general.tagList(), categoryColor(0), true),
-            TagGroup("Meta", post.meta.tagList(), categoryColor(5), false),
+            TagGroup("Artist", post.artist.tagList(), categoryColor(1), true, 1),
+            TagGroup("Copyright", post.copyright.tagList(), categoryColor(3), true, 3),
+            TagGroup("Character", post.character.tagList(), categoryColor(4), true, 4),
+            TagGroup("General", post.general.tagList(), categoryColor(0), true, 0),
+            TagGroup("Meta", post.meta.tagList(), categoryColor(5), false, 5),
         ).filter { it.tags.isNotEmpty() }
     }
     val total = groups.sumOf { it.tags.size }
@@ -276,7 +278,7 @@ private fun InfoLine(label: String, value: String, link: Boolean = false, onClic
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
 private fun TagSection(g: TagGroup, onTag: (String) -> Unit) {
     var open by remember { mutableStateOf(g.open) }
@@ -295,13 +297,18 @@ private fun TagSection(g: TagGroup, onTag: (String) -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 g.tags.forEach { tag ->
-                    Text(
-                        tag.replace('_', ' '),
-                        color = g.color,
-                        fontSize = 14.sp,
-                        modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(PinGray)
-                            .clickable { onTag(tag) }.padding(horizontal = 12.dp, vertical = 6.dp),
-                    )
+                    var menu by remember { mutableStateOf(false) }
+                    Box {
+                        Text(
+                            tag.replace('_', ' '),
+                            color = g.color,
+                            fontSize = 14.sp,
+                            modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(PinGray)
+                                .combinedClickable(onClick = { onTag(tag) }, onLongClick = { menu = true })
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                        )
+                        TagMenu(tag, g.category, menu, { menu = false })
+                    }
                 }
             }
         }

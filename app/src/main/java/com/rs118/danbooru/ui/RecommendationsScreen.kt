@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -44,6 +46,7 @@ import androidx.compose.ui.unit.sp
 import com.rs118.danbooru.AppSettings
 import com.rs118.danbooru.DanbooruApi
 import com.rs118.danbooru.Interest
+import com.rs118.danbooru.Blocklist
 import com.rs118.danbooru.Interests
 import com.rs118.danbooru.Library
 import com.rs118.danbooru.Session
@@ -97,6 +100,26 @@ fun RecommendationsScreen(onBack: () -> Unit) {
                 SwitchRow("Explore tags", "Show a few random popular tags for variety in the top bar and For You", AppSettings.exploreChips, learning) {
                     AppSettings.changeExploreChips(it)
                 }
+                var blockDialog by remember { mutableStateOf(false) }
+                TextButton(onClick = { blockDialog = true }, modifier = Modifier.padding(horizontal = 12.dp)) {
+                    Text("Blocked tags (${Blocklist.tags.size})", fontWeight = FontWeight.Bold)
+                }
+                if (blockDialog) AlertDialog(
+                    onDismissRequest = { blockDialog = false },
+                    title = { Text("Blocked tags") },
+                    text = {
+                        if (Blocklist.tags.isEmpty()) Text("Nothing blocked. Long press a tag and choose Add to blocklist. Posts with a blocked tag, and the tag itself, are hidden everywhere.")
+                        else Column(Modifier.verticalScroll(rememberScrollState())) {
+                            Blocklist.tags.toList().forEach { t ->
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    Text(t.replace('_', ' '), Modifier.weight(1f))
+                                    TextButton(onClick = { Blocklist.remove(t) }) { Text("Unblock") }
+                                }
+                            }
+                        }
+                    },
+                    confirmButton = { TextButton(onClick = { blockDialog = false }) { Text("Done") } },
+                )
                 TextButton(
                     onClick = { Interests.relearn { Library.toast(it) } },
                     enabled = learning && !Interests.relearning,

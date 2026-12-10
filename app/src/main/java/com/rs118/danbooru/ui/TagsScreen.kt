@@ -1,7 +1,9 @@
 package com.rs118.danbooru.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -58,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rs118.danbooru.Actions
 import com.rs118.danbooru.AppSettings
+import com.rs118.danbooru.Blocklist
 import com.rs118.danbooru.DanbooruApi
 import com.rs118.danbooru.TagRow
 import com.rs118.danbooru.TagsViewModel
@@ -157,8 +160,8 @@ fun TagsScreen(vm: TagsViewModel, onBack: () -> Unit, onSearch: (String) -> Unit
             verticalArrangement = Arrangement.spacedBy(6.dp),
             modifier = Modifier.weight(1f).fillMaxWidth(),
         ) {
-            items(vm.tags, key = { it.name }) { t ->
-                TagCard(t, onClick = { onSearch(t.name) }, onSeeMore = { details = t }, onCopy = { Actions.copyTag(ctx, t.name) })
+            items(vm.tags.filter { !Blocklist.has(it.name) }, key = { it.name }) { t ->
+                TagCard(t, onClick = { onSearch(t.name) }, onSeeMore = { details = t })
             }
             if (!AppSettings.tagEndless && !vm.endReached && !vm.loading && vm.tags.isNotEmpty() && vm.error == null) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
@@ -236,11 +239,12 @@ fun TagsScreen(vm: TagsViewModel, onBack: () -> Unit, onSearch: (String) -> Unit
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun TagCard(tag: TagRow, onClick: () -> Unit, onSeeMore: () -> Unit, onCopy: () -> Unit) {
+private fun TagCard(tag: TagRow, onClick: () -> Unit, onSeeMore: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(PinGray).clickable(onClick = onClick)
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(PinGray).combinedClickable(onClick = onClick, onLongClick = { menu = true })
             .padding(start = 12.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -259,9 +263,8 @@ private fun TagCard(tag: TagRow, onClick: () -> Unit, onSeeMore: () -> Unit, onC
             IconButton(onClick = { menu = true }, modifier = Modifier.size(36.dp)) {
                 Icon(Icons.Filled.MoreVert, "More", Modifier.size(20.dp))
             }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            TagMenu(tag.name, tag.category, menu, { menu = false }) {
                 DropdownMenuItem(text = { Text("See more") }, onClick = { menu = false; onSeeMore() })
-                DropdownMenuItem(text = { Text("Copy") }, onClick = { menu = false; onCopy() })
             }
         }
     }

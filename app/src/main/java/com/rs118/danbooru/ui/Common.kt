@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.rs118.danbooru.Blocklist
 import com.rs118.danbooru.DanbooruApi
 import com.rs118.danbooru.TagSuggestion
 import kotlinx.coroutines.CancellationException
@@ -90,7 +91,7 @@ fun rememberTagSuggestions(input: String): List<TagSuggestion> {
         if (q.isBlank()) { suggestions = emptyList(); return@LaunchedEffect }
         delay(250)
         suggestions = try {
-            DanbooruApi.suggest(q)
+            DanbooruApi.suggest(q).filter { !Blocklist.has(it.value) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

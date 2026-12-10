@@ -86,7 +86,7 @@ val Post.detailUrl: String?
         else -> largeUrl ?: fileUrl ?: gridUrl
     }
 
-val Post.usable: Boolean get() = (ext in imageExts || isVideo) && gridUrl != null
+val Post.usable: Boolean get() = (ext in imageExts || isVideo) && gridUrl != null && !Blocklist.blocks(this)
 
 val Post.ratio: Float get() = (width.toFloat() / height.coerceAtLeast(1)).coerceIn(0.4f, 2.5f)
 

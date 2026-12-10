@@ -68,6 +68,7 @@ class MainActivity : ComponentActivity() {
         AppSettings.init(this)
         Themes.init(this)
         Interests.init(this)
+        Blocklist.init(this)
         Session.init(this)
         Library.init(this)
         Favorites.init(this)

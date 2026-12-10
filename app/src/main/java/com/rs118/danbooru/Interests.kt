@@ -432,7 +432,7 @@ object Interests {
     private fun rerollExplore() {
         if (popular.isEmpty()) return
         val have = items.map { it.tag }.toSet()
-        val next = popular.filter { it !in have }.distinct().shuffled().take(3)
+        val next = popular.filter { it !in have && !Blocklist.has(it) }.distinct().shuffled().take(3)
         explore.clear()
         explore.addAll(next)
     }
