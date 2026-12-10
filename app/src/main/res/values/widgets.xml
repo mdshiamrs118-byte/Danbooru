@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_large_desc">One big picture. Pick the source and how often it changes.</string>
+    <string name="widget_slideshow_desc">A picture that changes by itself, with arrows to go back and forth.</string>
+    <string name="widget_wall_desc">A grid of pictures, from 1×1 up to any size you choose.</string>
+    <string name="widget_shuffle_desc">A random picture from your saved posts.</string>
+</resources>

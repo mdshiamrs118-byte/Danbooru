@@ -80,7 +80,7 @@ private val infoKeys = listOf(
 @Composable
 fun AccountScreen(
     onLogin: () -> Unit, onSaved: () -> Unit, onFavorites: () -> Unit, onDownloading: () -> Unit, onTheme: () -> Unit,
-    onSettings: () -> Unit, onBackup: () -> Unit,
+    onSettings: () -> Unit, onBackup: () -> Unit, onWidgets: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     var refreshing by remember { mutableStateOf(false) }
@@ -157,6 +157,7 @@ fun AccountScreen(
         DownloadingRow(onDownloading)
         ThemeRow(onTheme)
         BackupRow(onBackup)
+        WidgetsRow(onWidgets)
 
         if (Session.loggedIn && p != null) {
             SectionHeader("Account info")

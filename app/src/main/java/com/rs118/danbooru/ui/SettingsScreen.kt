@@ -129,7 +129,7 @@ private fun StorageSection() {
 }
 
 @Composable
-private fun Choice(label: String, selected: Boolean, onClick: () -> Unit) {
+fun Choice(label: String, selected: Boolean, onClick: () -> Unit) {
     Text(
         label,
         color = if (selected) OnAccent else TextColor,

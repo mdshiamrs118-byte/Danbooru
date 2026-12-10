@@ -1,5 +1,8 @@
 package com.rs118.danbooru
 
+import com.rs118.danbooru.ui.WidgetsScreen
+import androidx.compose.runtime.mutableLongStateOf
+import android.content.Intent
 import com.rs118.danbooru.ui.FeedPageScreen
 import com.rs118.danbooru.ui.FeedKind
 import androidx.compose.runtime.key
@@ -65,7 +68,18 @@ import com.rs118.danbooru.ui.SettingsScreen
 import com.rs118.danbooru.ui.SlideshowScreen
 import com.rs118.danbooru.ui.TagsScreen
 
+/** A post a widget asked to open. */
+object Launch {
+    var postId by mutableLongStateOf(0L)
+}
+
 class MainActivity : ComponentActivity() {
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        intent.getLongExtra("open_post", 0L).takeIf { it > 0 }?.let { Launch.postId = it }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         AppSettings.init(this)
@@ -77,6 +91,7 @@ class MainActivity : ComponentActivity() {
         Favorites.init(this)
         val light = SystemBarStyle.light(AColor.TRANSPARENT, AColor.TRANSPARENT)
         enableEdgeToEdge(statusBarStyle = light, navigationBarStyle = light)
+        intent?.getLongExtra("open_post", 0L)?.takeIf { it > 0 }?.let { Launch.postId = it }
         setContent { PinTheme { App() } }
     }
 }
@@ -94,7 +109,7 @@ data class Open(
 data class Slide(val list: List<Post>, val start: Int, val more: () -> Unit)
 
 /** A page opened on top of the three tabs. */
-private enum class Page { Saved, Theme, Downloads, Settings, Recommendations, Tags, Login, Backup }
+private enum class Page { Saved, Theme, Downloads, Settings, Recommendations, Tags, Login, Backup, Widgets }
 
 /**
  * What is on screen above the tabs, bottom to top. Back removes the last one, so it always returns to
@@ -149,6 +164,18 @@ fun App() {
     DisposableEffect(Unit) {
         GalleryPermission.ask = { storageQuestion.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE) }
         onDispose { GalleryPermission.ask = null }
+    }
+
+    // a tap on a widget picture opens that post
+    LaunchedEffect(Launch.postId) {
+        val id = Launch.postId
+        if (id > 0) {
+            Launch.postId = 0
+            Library.awaitReady()
+            val post = Library.posts.firstOrNull { it.id == id }
+                ?: runCatching { DanbooruApi.posts("id:$id", 1).firstOrNull() }.getOrNull()
+            if (post != null) openPost(Open(post, listOf(post), {}))
+        }
     }
 
     val noDetail = nav.none { it is Nav.Detail }
@@ -228,6 +255,7 @@ fun App() {
                 onTheme = { push(Page.Theme) },
                 onSettings = { push(Page.Settings) },
                 onBackup = { push(Page.Backup) },
+                onWidgets = { push(Page.Widgets) },
             )
         }
         // the bottom buttons hide and show together with the home top bar (and make way for the selection bar)
@@ -251,6 +279,7 @@ fun App() {
                         )
                         Page.Theme -> ThemeScreen(onBack = { nav.remove(n) })
                         Page.Backup -> BackupScreen(onBack = { nav.remove(n) })
+                        Page.Widgets -> WidgetsScreen(onBack = { nav.remove(n) })
                         Page.Downloads -> DownloadsScreen(onBack = { nav.remove(n) })
                         Page.Settings -> SettingsScreen(history, onBack = { nav.remove(n) }, onRecommendations = { push(Page.Recommendations) })
                         Page.Recommendations -> RecommendationsScreen(onBack = { nav.remove(n) })
