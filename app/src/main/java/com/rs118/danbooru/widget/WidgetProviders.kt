@@ -17,7 +17,7 @@ abstract class PictureWidget(private val kind: WidgetKind) : AppWidgetProvider()
     }
 
     override fun onAppWidgetOptionsChanged(ctx: Context, mgr: AppWidgetManager, id: Int, newOptions: Bundle) {
-        WidgetEngine.enqueue(ctx, id, 0)          // resized: draw again at the new size
+        WidgetEngine.enqueueResize(ctx, id)       // resized: the grid stays as set, the pictures are cut to the new size
     }
 
     override fun onDeleted(ctx: Context, ids: IntArray) {

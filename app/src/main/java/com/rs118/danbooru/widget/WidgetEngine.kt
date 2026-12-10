@@ -42,6 +42,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -68,11 +69,22 @@ object WidgetEngine {
         Favorites.init(ctx)
     }
 
-    /** [step]: 0 draw again, 1 next, -1 back, 2 the timer went off (same as next, or random). */
+    /** [step]: 0 draw again, 1 next, -1 back, 2 the timer went off (same as next, or random), 3 resized (draws only if needed). */
     fun enqueue(ctx: Context, id: Int, step: Int) {
         val req = OneTimeWorkRequestBuilder<WidgetWorker>().setInputData(workDataOf("id" to id, "step" to step)).build()
         WorkManager.getInstance(ctx.applicationContext).enqueueUniqueWork("widget-$id", ExistingWorkPolicy.APPEND_OR_REPLACE, req)
     }
+
+    /** Resizing sends many size changes in a row. Only the last one is drawn, a moment after you let go. */
+    fun enqueueResize(ctx: Context, id: Int) {
+        val req = OneTimeWorkRequestBuilder<WidgetWorker>()
+            .setInputData(workDataOf("id" to id, "step" to 3))
+            .setInitialDelay(700, java.util.concurrent.TimeUnit.MILLISECONDS)
+            .build()
+        WorkManager.getInstance(ctx.applicationContext).enqueueUniqueWork("widget-resize-$id", ExistingWorkPolicy.REPLACE, req)
+    }
+
+    private val locks = java.util.concurrent.ConcurrentHashMap<Int, kotlinx.coroutines.sync.Mutex>()
 
     fun forget(ctx: Context, id: Int) {
         cancelAlarm(ctx, id)
@@ -81,6 +93,10 @@ object WidgetEngine {
     }
 
     suspend fun update(ctx: Context, id: Int, step: Int) {
+        locks.getOrPut(id) { kotlinx.coroutines.sync.Mutex() }.withLock { updateLocked(ctx, id, step) }
+    }
+
+    private suspend fun updateLocked(ctx: Context, id: Int, step: Int) {
         initApp(ctx)
         val cfg0 = WidgetStore.get(ctx, id) ?: return
         val cells = (cfg0.cols * cfg0.rows).coerceAtLeast(1)
@@ -94,7 +110,7 @@ object WidgetEngine {
             Library.awaitReady()
             items = Library.posts.map { WidgetItem(it.id) }
         } else {
-            val wrapped = step > 0 && !cfg0.random && items.isNotEmpty() && start + cells >= items.size
+            val wrapped = (step == 1 || step == 2) && !cfg0.random && items.isNotEmpty() && start + cells >= items.size
             if (items.isEmpty() || now - fetchedAt > STALE_MS || wrapped) {
                 try {
                     items = fetch(cfg0, cells).also { WidgetStore.putItems(ctx, id, it) }
@@ -117,22 +133,30 @@ object WidgetEngine {
             val need = min(cells, n)
             val valid = picks.size == need && picks.all { it in 0 until n }
             if (cfg0.random) {
-                if (step != 0 || !valid) picks = (0 until n).shuffled().take(need)
-            } else if (step != 0 || !valid) {
-                val s = Math.floorMod(start + if (step > 0) cells else if (step < 0) -cells else 0, n)
+                if ((step != 0 && step != 3) || !valid) picks = (0 until n).shuffled().take(need)
+            } else if ((step != 0 && step != 3) || !valid) {
+                val s = Math.floorMod(start + if (step == 1 || step == 2) cells else if (step == -1) -cells else 0, n)
                 start = s
                 picks = List(need) { (s + it) % n }
             }
         }
 
-        val cfg = cfg0.copy(start = start, picks = picks, fetchedAt = fetchedAt)
-        WidgetStore.put(ctx, id, cfg)
+        var cfg = cfg0.copy(start = start, picks = picks, fetchedAt = fetchedAt)
+        // the same pictures at the same size are not drawn again (that makes the widget blink)
+        val sig = signature(ctx, id, cfg, items, message)
+        if (step == 3 && cfg.drawn == sig) {
+            WidgetStore.put(ctx, id, cfg)
+            schedule(ctx, id, cfg)
+            return
+        }
         try {
             draw(ctx, id, cfg, items, message)
+            cfg = cfg.copy(drawn = sig)
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
         }
+        WidgetStore.put(ctx, id, cfg)
         schedule(ctx, id, cfg)
     }
 
@@ -184,15 +208,29 @@ object WidgetEngine {
         return order.firstNotNullOfOrNull { t -> v.firstOrNull { it.type == t }?.url } ?: gridUrl
     }
 
+    private fun sizeDp(ctx: Context, id: Int): Pair<Int, Int> {
+        val opts = AppWidgetManager.getInstance(ctx).getAppWidgetOptions(id)
+        val portrait = ctx.resources.configuration.orientation != Configuration.ORIENTATION_LANDSCAPE
+        val w = (if (portrait) opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH) else opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH)).takeIf { it > 0 } ?: 250
+        val h = (if (portrait) opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT) else opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT)).takeIf { it > 0 } ?: 250
+        return w to h
+    }
+
+    private fun signature(ctx: Context, id: Int, cfg: WidgetConfig, items: List<WidgetItem>, message: String?): String {
+        val (w, h) = sizeDp(ctx, id)
+        val shown = cfg.picks.mapNotNull { items.getOrNull(it)?.id }
+        // a reboot or an app update clears what the home screen shows, so those count as different too
+        val boot = android.provider.Settings.Global.getInt(ctx.contentResolver, android.provider.Settings.Global.BOOT_COUNT, 0)
+        val updated = runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).lastUpdateTime }.getOrDefault(0L)
+        return "$shown|${cfg.cols}x${cfg.rows}|${cfg.arrows}|${w / 8}x${h / 8}|$message|$boot|$updated"
+    }
+
     // ---- drawing -----------------------------------------------------------------------------------------------
 
     private suspend fun draw(ctx: Context, id: Int, cfg: WidgetConfig, items: List<WidgetItem>, message: String?) {
         val mgr = AppWidgetManager.getInstance(ctx)
         val dm = ctx.resources.displayMetrics
-        val opts = mgr.getAppWidgetOptions(id)
-        val portrait = ctx.resources.configuration.orientation != Configuration.ORIENTATION_LANDSCAPE
-        val wDp = (if (portrait) opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH) else opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH)).takeIf { it > 0 } ?: 250
-        val hDp = (if (portrait) opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT) else opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT)).takeIf { it > 0 } ?: 250
+        val (wDp, hDp) = sizeDp(ctx, id)
         val cols = cfg.cols.coerceIn(1, 8)
         val rows = cfg.rows.coerceIn(1, 8)
         var cw = (wDp * dm.density / cols).toInt().coerceAtLeast(16)

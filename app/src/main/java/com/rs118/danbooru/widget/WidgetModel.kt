@@ -25,6 +25,7 @@ data class WidgetConfig(
     val start: Int = 0,
     val picks: List<Int> = emptyList(),
     val fetchedAt: Long = 0,
+    val drawn: String = "",            // what is on screen now, so the same picture is not drawn again
 )
 
 /** The four widgets offered in the widget picker. They only differ in their starting settings. */
