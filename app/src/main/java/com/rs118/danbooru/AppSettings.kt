@@ -12,8 +12,8 @@ object AppSettings {
     private lateinit var prefs: SharedPreferences
 
     var columns by mutableIntStateOf(2)          // grid columns (1-4)
-    var previewQuality by mutableIntStateOf(2)   // grid picture size: 0 low, 1 medium, 2 high, 3 highest
         private set
+    var previewQuality by mutableIntStateOf(2)   // grid picture size: 0 low, 1 medium, 2 high, 3 highest
         private set
     var endless by mutableStateOf(true)          // endless scrolling on the home feed
         private set
