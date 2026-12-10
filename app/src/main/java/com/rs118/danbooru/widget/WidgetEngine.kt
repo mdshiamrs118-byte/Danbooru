@@ -143,21 +143,37 @@ object WidgetEngine {
 
         var cfg = cfg0.copy(start = start, picks = picks, fetchedAt = fetchedAt)
         // the same pictures at the same size are not drawn again (that makes the widget blink)
-        val sig = signature(ctx, id, cfg, items, message)
-        if (step == 3 && cfg.drawn == sig) {
+        val layoutSig = layoutSignature(ctx, id, cfg)
+        val sig = layoutSig + "|" + cfg.picks.mapNotNull { items.getOrNull(it)?.id } + "|" + message
+        if ((step == 0 || step == 3) && cfg.drawn == sig) {
             WidgetStore.put(ctx, id, cfg)
             schedule(ctx, id, cfg)
             return
         }
         try {
-            draw(ctx, id, cfg, items, message)
-            cfg = cfg.copy(drawn = sig)
+            // only the pictures changed: update just them, so the widget does not blink
+            draw(ctx, id, cfg, items, message, partial = cfg.layout == layoutSig && step != 0)
+            cfg = cfg.copy(drawn = sig, layout = layoutSig)
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Exception) {
+        } catch (e: Throwable) {
+            showError(ctx, id, e)
+            cfg = cfg.copy(drawn = "", layout = "")
         }
         WidgetStore.put(ctx, id, cfg)
         schedule(ctx, id, cfg)
+    }
+
+    /** Never leave the widget blank: if drawing fails, say why on the widget. */
+    private fun showError(ctx: Context, id: Int, e: Throwable) {
+        runCatching {
+            val v = RemoteViews(ctx.packageName, R.layout.widget_root)
+            WidgetIds.ROWS.forEach { v.setViewVisibility(it, View.GONE) }
+            v.setViewVisibility(R.id.controls, View.GONE)
+            v.setViewVisibility(R.id.empty, View.VISIBLE)
+            v.setTextViewText(R.id.empty, "Couldn't draw this widget:\n${e.javaClass.simpleName}: ${e.message ?: ""}")
+            AppWidgetManager.getInstance(ctx).updateAppWidget(id, v)
+        }
     }
 
     // ---- getting the posts -------------------------------------------------------------------------------------
@@ -216,18 +232,17 @@ object WidgetEngine {
         return w to h
     }
 
-    private fun signature(ctx: Context, id: Int, cfg: WidgetConfig, items: List<WidgetItem>, message: String?): String {
+    /** What forces the layout to be set again: the grid, the arrows, the size, a reboot or an app update. */
+    private fun layoutSignature(ctx: Context, id: Int, cfg: WidgetConfig): String {
         val (w, h) = sizeDp(ctx, id)
-        val shown = cfg.picks.mapNotNull { items.getOrNull(it)?.id }
-        // a reboot or an app update clears what the home screen shows, so those count as different too
         val boot = android.provider.Settings.Global.getInt(ctx.contentResolver, android.provider.Settings.Global.BOOT_COUNT, 0)
         val updated = runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).lastUpdateTime }.getOrDefault(0L)
-        return "$shown|${cfg.cols}x${cfg.rows}|${cfg.arrows}|${w / 8}x${h / 8}|$message|$boot|$updated"
+        return "${cfg.cols}x${cfg.rows}|${cfg.arrows}|${w / 8}x${h / 8}|$boot|$updated"
     }
 
     // ---- drawing -----------------------------------------------------------------------------------------------
 
-    private suspend fun draw(ctx: Context, id: Int, cfg: WidgetConfig, items: List<WidgetItem>, message: String?) {
+    private suspend fun draw(ctx: Context, id: Int, cfg: WidgetConfig, items: List<WidgetItem>, message: String?, partial: Boolean) {
         val mgr = AppWidgetManager.getInstance(ctx)
         val dm = ctx.resources.displayMetrics
         val (wDp, hDp) = sizeDp(ctx, id)
@@ -236,7 +251,7 @@ object WidgetEngine {
         var cw = (wDp * dm.density / cols).toInt().coerceAtLeast(16)
         var ch = (hDp * dm.density / rows).toInt().coerceAtLeast(16)
         // a widget update may hold only so many bitmap bytes, so large grids use smaller pictures
-        val budget = dm.widthPixels.toDouble() * dm.heightPixels * 4 * 1.5 * 0.6
+        val budget = dm.widthPixels.toDouble() * dm.heightPixels * 4 * 1.5 * 0.5
         val need = cols.toDouble() * rows * cw * ch * 4
         if (need > budget) {
             val f = sqrt(budget / need)
@@ -250,21 +265,18 @@ object WidgetEngine {
             shown.map { item -> async(Dispatchers.IO) { gate.withPermit { loadCell(ctx, item, cw, ch, radius) } } }.awaitAll()
         }
 
-        val pkg = ctx.packageName
-        val root = RemoteViews(pkg, R.layout.widget_root)
-        for (r in 0 until rows) {
-            val row = RemoteViews(pkg, R.layout.widget_row)
-            for (c in 0 until cols) {
+        val root = RemoteViews(ctx.packageName, R.layout.widget_root)
+        for (r in 0 until 8) {
+            root.setViewVisibility(WidgetIds.ROWS[r], if (r < rows) View.VISIBLE else View.GONE)
+            for (c in 0 until 8) {
+                val slot = WidgetIds.CELLS[r * 8 + c]
+                if (r >= rows || c >= cols) { root.setViewVisibility(slot, View.GONE); continue }
                 val k = r * cols + c
-                val cell = RemoteViews(pkg, R.layout.widget_cell)
                 val bmp = bitmaps.getOrNull(k)
-                if (bmp != null) {
-                    cell.setImageViewBitmap(R.id.cell_image, bmp)
-                    cell.setOnClickPendingIntent(R.id.cell_image, openPost(ctx, id * 100 + k, shown[k].id))
-                }
-                row.addView(R.id.row, cell)
+                root.setViewVisibility(slot, View.VISIBLE)
+                root.setImageViewBitmap(slot, bmp)
+                root.setOnClickPendingIntent(slot, if (bmp != null) openPost(ctx, id * 100 + k, shown[k].id) else null)
             }
-            root.addView(R.id.grid, row)
         }
         val showEmpty = shown.isEmpty() || bitmaps.all { it == null }
         root.setViewVisibility(R.id.empty, if (showEmpty) View.VISIBLE else View.GONE)
@@ -273,7 +285,7 @@ object WidgetEngine {
         root.setOnClickPendingIntent(R.id.prev, stepIntent(ctx, id, -1, id * 10 + 1))
         root.setOnClickPendingIntent(R.id.next, stepIntent(ctx, id, 1, id * 10 + 2))
         root.setOnClickPendingIntent(R.id.refresh, stepIntent(ctx, id, 1, id * 10 + 3))
-        mgr.updateAppWidget(id, root)
+        if (partial) mgr.partiallyUpdateAppWidget(id, root) else mgr.updateAppWidget(id, root)
     }
 
     private val cacheLock = Any()
