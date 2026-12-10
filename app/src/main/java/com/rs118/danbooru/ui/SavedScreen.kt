@@ -1,5 +1,10 @@
 package com.rs118.danbooru.ui
 
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.material3.CircularProgressIndicator
 import com.rs118.danbooru.Themes
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
@@ -31,10 +36,16 @@ import com.rs118.danbooru.Post
 fun SavedScreen(onBack: () -> Unit, onOpen: (Post) -> Unit, onMore: (Post) -> Unit) {
     val grid = rememberLazyStaggeredGridState()
     val toTop = rememberToTop(grid)
-    Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().background(AppBackground).statusBarsPadding()) {
-            TitleBar("Saved", onBack) { Text("${Library.posts.size}", Modifier.padding(end = 16.dp), color = Muted) }
-            GalleryAccessCard()
+    val bars = rememberBars(grid)
+    Box(Modifier.fillMaxSize().background(AppBackground).nestedScroll(bars.connection)) {
+        Column(Modifier.fillMaxSize()) {
+            // hides while scrolling down, comes back when scrolling up
+            AnimatedVisibility(bars.visible, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+                Column(Modifier.background(AppBackground).statusBarsPadding()) {
+                    TitleBar("Saved", onBack) { Text("${Library.posts.size}", Modifier.padding(end = 16.dp), color = Muted) }
+                    GalleryAccessCard()
+                }
+            }
             if (!Library.loaded) {
                 Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
             } else if (Library.posts.isEmpty()) {
@@ -58,5 +69,6 @@ fun SavedScreen(onBack: () -> Unit, onOpen: (Post) -> Unit, onMore: (Post) -> Un
             }
         }
         ToTopButton(toTop, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 24.dp))
+        if (!bars.visible) StatusScrim(Modifier.align(Alignment.TopStart))
     }
 }

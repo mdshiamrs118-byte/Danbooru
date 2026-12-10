@@ -1,5 +1,8 @@
 package com.rs118.danbooru
 
+import com.rs118.danbooru.ui.FeedPageScreen
+import com.rs118.danbooru.ui.FeedKind
+import androidx.compose.runtime.key
 import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -93,20 +96,52 @@ data class Slide(val list: List<Post>, val start: Int, val more: () -> Unit)
 /** A page opened on top of the three tabs. */
 private enum class Page { Saved, Theme, Downloads, Settings, Recommendations, Tags, Login, Backup }
 
+/**
+ * What is on screen above the tabs, bottom to top. Back removes the last one, so it always returns to
+ * where you came from (an image, the tag list, the account tab...).
+ */
+private sealed interface Nav {
+    /** An opened post. Swiping to the next post replaces [at]. */
+    class Detail(first: Open) : Nav {
+        var at by mutableStateOf(first)
+    }
+
+    /** For You, the favorites or a tag search, each with its own posts and its own place in the list. */
+    class Feed(val vm: FeedViewModel, val kind: FeedKind) : Nav {
+        val grid = LazyStaggeredGridState()
+    }
+
+    class Screen(val page: Page) : Nav
+}
+
 @Composable
 fun App() {
-    val vm: FeedViewModel = viewModel()
+    val vm: FeedViewModel = viewModel()            // the home page: all posts
     val tagsVm: TagsViewModel = viewModel()
     val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
     val history = remember { HistoryStore(ctx.applicationContext) }
     var tab by remember { mutableIntStateOf(0) }                 // 0 Home, 1 Search, 2 Account
     var homeTop by remember { mutableIntStateOf(0) }             // +1 each time Home is tapped while on Home
-    var page by remember { mutableStateOf<Page?>(null) }
-    val stack = remember { mutableStateListOf<Open>() }          // last = on screen
+    val nav = remember { mutableStateListOf<Nav>() }             // last = on screen
     val feeds = remember { mutableMapOf<Long, RelatedFeed>() }
     var sheet by remember { mutableStateOf<Post?>(null) }        // post whose 3-dot menu is open
     var slide by remember { mutableStateOf<Slide?>(null) }       // running slideshow
+
+    fun push(page: Page) { nav.add(Nav.Screen(page)) }
+    fun openPost(o: Open) { nav.add(Nav.Detail(o)) }
+    fun openForYou() { nav.add(Nav.Feed(FeedViewModel("", true), FeedKind.ForYou)) }
+    fun openFavorites() {
+        val name = Session.name ?: return
+        nav.add(Nav.Feed(FeedViewModel("ordfav:${name.replace(' ', '_')}", false), FeedKind.Favorites))
+    }
+    /** [learn] = false for taps on the top-bar tags (they come from what is learned already). */
+    fun openSearch(query: String, learn: Boolean = true) {
+        val clean = asPostQuery(query)
+        if (clean.isEmpty()) return
+        if (learn) Interests.noteSearch(clean)
+        nav.add(Nav.Feed(FeedViewModel(clean, false), FeedKind.Search))
+    }
 
     val storageQuestion = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         GalleryPermission.answered(it)
@@ -116,7 +151,8 @@ fun App() {
         onDispose { GalleryPermission.ask = null }
     }
 
-    LaunchedEffect(stack.isEmpty()) { if (stack.isEmpty()) feeds.clear() }
+    val noDetail = nav.none { it is Nav.Detail }
+    LaunchedEffect(noDetail) { if (noDetail) feeds.clear() }
     LaunchedEffect(Unit) { Interests.loadExplore() }
     LaunchedEffect(Session.loggedIn, AppSettings.learn) { Interests.rebuild() }
 
@@ -125,20 +161,20 @@ fun App() {
     val homeAtTop by remember {
         derivedStateOf { homeState.firstVisibleItemIndex == 0 && homeState.firstVisibleItemScrollOffset == 0 }
     }
-    var lastVersion by remember { mutableIntStateOf(vm.feedVersion) }
     var confirmExit by remember { mutableStateOf(false) }
-    LaunchedEffect(vm.feedVersion) {                          // a new search / For You starts at the top
-        if (vm.feedVersion != lastVersion) { lastVersion = vm.feedVersion; barsVisible = true; homeState.scrollToItem(0) }
-    }
     LaunchedEffect(homeTop) {                                 // Home tapped (or Back) while on Home
         if (homeTop > 0) { barsVisible = true; homeState.animateScrollToItem(0) }
     }
     LaunchedEffect(tab) { barsVisible = true }
 
-    // changing which ratings are shown reloads the home feed
+    // changing which ratings are shown reloads every feed
     var lastRatings by remember { mutableStateOf(AppSettings.ratings) }
     LaunchedEffect(AppSettings.ratings) {
-        if (AppSettings.ratings != lastRatings) { lastRatings = AppSettings.ratings; vm.refresh() }
+        if (AppSettings.ratings != lastRatings) {
+            lastRatings = AppSettings.ratings
+            vm.refresh()
+            nav.filterIsInstance<Nav.Feed>().forEach { it.vm.refresh() }
+        }
     }
 
     // changing the For You sources reloads that feed with the new profile
@@ -148,12 +184,12 @@ fun App() {
         if (sources != lastSources) {
             lastSources = sources
             Interests.rebuild(force = true)
-            if (vm.forYou) vm.refresh()
+            nav.filterIsInstance<Nav.Feed>().filter { it.vm.forYou }.forEach { it.vm.refresh() }
         }
     }
 
-    // a selection belongs to the screen and feed it was made on
-    LaunchedEffect(tab, page, stack.lastOrNull()?.post?.id, vm.feedVersion) { Selection.clear() }
+    // a selection belongs to the screen it was made on
+    LaunchedEffect(tab, nav.size, (nav.lastOrNull() as? Nav.Detail)?.at?.post?.id) { Selection.clear() }
 
     LaunchedEffect(slide != null) { Playback.covered = slide != null }   // pause a video behind the slideshow
 
@@ -161,10 +197,10 @@ fun App() {
         // lowest priority: screens drawn on top have their own Back handling
         BackHandler {
             when {
-                tab != 0 -> tab = 0            // Search / Account -> Home
-                !homeAtTop -> homeTop++        // Home, scrolled down -> back to the top
-                vm.forYou || vm.tags.isNotEmpty() -> vm.search("", learn = false)   // a tag, search or For You -> All
-                else -> confirmExit = true     // Home, at the top -> ask before closing
+                nav.isNotEmpty() -> nav.removeAt(nav.lastIndex)   // back to where you came from
+                tab != 0 -> tab = 0                               // Search / Account -> Home
+                !homeAtTop -> homeTop++                           // Home, scrolled down -> back to the top
+                else -> confirmExit = true                        // Home, at the top -> ask before closing
             }
         }
         if (confirmExit) {
@@ -178,20 +214,20 @@ fun App() {
         when (tab) {
             0 -> HomeScreen(
                 vm, homeState, barsVisible, { barsVisible = it },
-                onOpen = { stack.add(Open(it, vm.posts, vm::loadMore)) }, onMore = { sheet = it },
-                onSeeAllTags = { page = Page.Tags },
+                onOpen = { openPost(Open(it, vm.posts, vm::loadMore)) }, onMore = { sheet = it },
+                onSeeAllTags = { push(Page.Tags) },
+                onForYou = { openForYou() },
+                onTag = { openSearch(it, learn = false) },
             )
-            1 -> SearchScreen(history, onSearch = { vm.search(it); tab = 0 })
+            1 -> SearchScreen(history, onSearch = { openSearch(it) })
             else -> AccountScreen(
-                onLogin = { page = Page.Login },
-                onSaved = { page = Page.Saved },
-                onFavorites = {
-                    Session.name?.let { vm.search("ordfav:${it.replace(' ', '_')}"); tab = 0 }
-                },
-                onDownloading = { page = Page.Downloads },
-                onTheme = { page = Page.Theme },
-                onSettings = { page = Page.Settings },
-                onBackup = { page = Page.Backup },
+                onLogin = { push(Page.Login) },
+                onSaved = { push(Page.Saved) },
+                onFavorites = { openFavorites() },
+                onDownloading = { push(Page.Downloads) },
+                onTheme = { push(Page.Theme) },
+                onSettings = { push(Page.Settings) },
+                onBackup = { push(Page.Backup) },
             )
         }
         // the bottom buttons hide and show together with the home top bar (and make way for the selection bar)
@@ -204,68 +240,63 @@ fun App() {
             BottomNav(tab, onSelect = { i -> if (i == 0 && tab == 0) homeTop++ else tab = i })
         }
 
-        when (page) {
-            Page.Saved -> {
-                BackHandler { page = null }
-                SavedScreen(
-                    onBack = { page = null },
-                    onOpen = { stack.add(Open(it, Library.posts, {})) },
-                    onMore = { sheet = it },
-                )
+        nav.forEachIndexed { index, n ->
+            key(n) {
+                when (n) {
+                    is Nav.Screen -> when (n.page) {
+                        Page.Saved -> SavedScreen(
+                            onBack = { nav.remove(n) },
+                            onOpen = { openPost(Open(it, Library.posts, {})) },
+                            onMore = { sheet = it },
+                        )
+                        Page.Theme -> ThemeScreen(onBack = { nav.remove(n) })
+                        Page.Backup -> BackupScreen(onBack = { nav.remove(n) })
+                        Page.Downloads -> DownloadsScreen(onBack = { nav.remove(n) })
+                        Page.Settings -> SettingsScreen(history, onBack = { nav.remove(n) }, onRecommendations = { push(Page.Recommendations) })
+                        Page.Recommendations -> RecommendationsScreen(onBack = { nav.remove(n) })
+                        Page.Tags -> TagsScreen(
+                            tagsVm,
+                            onBack = { nav.remove(n) },
+                            onSearch = { openSearch(it) },
+                        )
+                        Page.Login -> LoginScreen(onDone = { nav.remove(n) }, onClose = { nav.remove(n) })
+                    }
+                    is Nav.Feed -> {
+                        DisposableEffect(n) { onDispose { n.vm.close() } }
+                        FeedPageScreen(
+                            vm = n.vm,
+                            kind = n.kind,
+                            grid = n.grid,
+                            onBack = { nav.remove(n) },
+                            onOpen = { openPost(Open(it, n.vm.posts, n.vm::loadMore)) },
+                            onMore = { sheet = it },
+                        )
+                    }
+                    is Nav.Detail -> if (index == nav.lastIndex) {
+                        // only the one on top is drawn (a video underneath must not keep playing)
+                        val cur = n.at
+                        val post = cur.post
+                        val feed = feeds.getOrPut(post.id) { RelatedFeed(post, scope) }
+                        DetailScreen(
+                            post = post,
+                            feed = feed,
+                            gridState = cur.grid,
+                            onBack = { nav.remove(n) },
+                            onOpenPost = { openPost(Open(it, feed.posts, feed::loadMore)) },
+                            onMore = { sheet = it },
+                            onSwipe = { dir ->
+                                val i = cur.list.indexOfFirst { it.id == post.id }
+                                if (i >= 0 && i >= cur.list.size - 6) cur.more()
+                                val j = i + dir
+                                if (i >= 0 && j in cur.list.indices) {
+                                    n.at = Open(cur.list[j], cur.list, cur.more)
+                                    true
+                                } else false
+                            },
+                        )
+                    }
+                }
             }
-            Page.Theme -> {
-                BackHandler { page = null }
-                ThemeScreen(onBack = { page = null })
-            }
-            Page.Backup -> {
-                BackHandler { page = null }
-                BackupScreen(onBack = { page = null })
-            }
-            Page.Downloads -> {
-                BackHandler { page = null }
-                DownloadsScreen(onBack = { page = null })
-            }
-            Page.Settings -> {
-                BackHandler { page = null }
-                SettingsScreen(history, onBack = { page = null }, onRecommendations = { page = Page.Recommendations })
-            }
-            Page.Recommendations -> {
-                BackHandler { page = Page.Settings }
-                RecommendationsScreen(onBack = { page = Page.Settings })
-            }
-            Page.Tags -> {
-                BackHandler { page = null }
-                TagsScreen(
-                    tagsVm,
-                    onBack = { page = null },
-                    onSearch = { vm.search(it); stack.clear(); page = null; tab = 0 },
-                )
-            }
-            Page.Login -> LoginScreen(onDone = { page = null }, onClose = { page = null })
-            null -> {}
-        }
-
-        stack.lastOrNull()?.let { cur ->
-            val post = cur.post
-            val feed = feeds.getOrPut(post.id) { RelatedFeed(post, scope) }
-            BackHandler { stack.removeAt(stack.lastIndex) }
-            DetailScreen(
-                post = post,
-                feed = feed,
-                gridState = cur.grid,
-                onBack = { stack.removeAt(stack.lastIndex) },
-                onOpenPost = { stack.add(Open(it, feed.posts, feed::loadMore)) },
-                onMore = { sheet = it },
-                onSwipe = { dir ->
-                    val i = cur.list.indexOfFirst { it.id == post.id }
-                    if (i >= 0 && i >= cur.list.size - 6) cur.more()
-                    val j = i + dir
-                    if (i >= 0 && j in cur.list.indices) {
-                        stack[stack.lastIndex] = Open(cur.list[j], cur.list, cur.more)
-                        true
-                    } else false
-                },
-            )
         }
 
         if (Selection.active) {
@@ -280,13 +311,19 @@ fun App() {
         sheet?.let { p ->
             PostSheet(
                 post = p,
-                onTag = { vm.search(it); stack.clear(); page = null; tab = 0 },
+                onTag = { openSearch(it) },
                 onSlideshow = {
-                    // play through the list this post belongs to (feed, related, or saved)
+                    // play through the list this post belongs to (a feed, related posts, or saved)
                     val sources = buildList<Pair<List<Post>, () -> Unit>> {
-                        stack.lastOrNull()?.let { o ->
-                            add(o.list to o.more)
-                            feeds[o.post.id]?.let { f -> add(f.posts to f::loadMore) }
+                        nav.asReversed().forEach { n ->
+                            when (n) {
+                                is Nav.Detail -> {
+                                    add(n.at.list to n.at.more)
+                                    feeds[n.at.post.id]?.let { f -> add(f.posts to f::loadMore) }
+                                }
+                                is Nav.Feed -> add(n.vm.posts to n.vm::loadMore)
+                                is Nav.Screen -> {}
+                            }
                         }
                         add(vm.posts to vm::loadMore)
                         add(Library.posts to {})

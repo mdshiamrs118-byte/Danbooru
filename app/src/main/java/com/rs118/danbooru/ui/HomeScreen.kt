@@ -1,5 +1,8 @@
 package com.rs118.danbooru.ui
 
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.unit.Dp
 import androidx.compose.material.icons.filled.PlayArrow
 import com.rs118.danbooru.isVideo
 import com.rs118.danbooru.Themes
@@ -102,19 +105,14 @@ fun HomeScreen(
     onOpen: (Post) -> Unit,
     onMore: (Post) -> Unit,
     onSeeAllTags: () -> Unit,
+    onForYou: () -> Unit,
+    onTag: (String) -> Unit,
 ) {
-    val nearEnd by remember {
-        derivedStateOf {
-            val info = state.layoutInfo
-            val last = info.visibleItemsInfo.lastOrNull()?.index ?: 0
-            info.totalItemsCount > 0 && last >= info.totalItemsCount - 8
-        }
-    }
     val atTop by remember {
         derivedStateOf { state.firstVisibleItemIndex == 0 && state.firstVisibleItemScrollOffset == 0 }
     }
     val toTop = rememberToTop(state)
-    LaunchedEffect(nearEnd, vm.posts.size) { if (nearEnd && AppSettings.endless) vm.loadMore() }
+    val scope = rememberCoroutineScope()
     LaunchedEffect(atTop) { if (atTop) onBarsVisible(true) }
 
     // finger moves up (feed goes forward) -> hide the bars; finger moves down -> show them again
@@ -128,12 +126,11 @@ fun HomeScreen(
         }
     }
 
+    // All is this page; For You and the tags each open a page of their own
     val chips = buildList {
         add(Chip("All", 0, ""))
         add(Chip("For You", 1, ""))
         Interests.chipTags().forEach { add(Chip(it.replace('_', ' '), 2, it)) }
-        // the tag being viewed stays in the bar even after the others change
-        if (!vm.forYou && vm.tags.isNotEmpty() && ' ' !in vm.tags && none { c -> c.tag == vm.tags }) add(Chip(vm.tags.replace('_', ' '), 2, vm.tags))
         if (AppSettings.exploreChips) Interests.explore.forEach { t ->
             if (none { c -> c.tag == t }) add(Chip(t.replace('_', ' '), 2, t))
         }
@@ -151,87 +148,108 @@ fun HomeScreen(
                     Header()
                     ChipRow(
                         chips = chips,
-                        isSelected = { c ->
-                            when (c.kind) {
-                                0 -> !vm.forYou && vm.tags.isEmpty()
-                                1 -> vm.forYou
-                                else -> !vm.forYou && vm.tags == c.tag
-                            }
-                        },
+                        isSelected = { c -> c.kind == 0 },
                         onSelect = { c ->
                             when (c.kind) {
-                                0 -> { Interests.shuffleChips(); vm.search("", learn = false) }
-                                1 -> { Interests.shuffleChips(); vm.showForYou() }
-                                else -> vm.search(c.tag, learn = false)
+                                0 -> { Interests.shuffleChips(); scope.launch { state.animateScrollToItem(0) } }
+                                1 -> { Interests.shuffleChips(); onForYou() }
+                                else -> onTag(c.tag)
                             }
                         },
                         onSeeAll = onSeeAllTags,
                     )
                 }
             }
-            PullToRefreshBox(
-                isRefreshing = vm.refreshing,
-                onRefresh = { Interests.shuffleChips(); vm.refresh() },
-                modifier = Modifier.weight(1f),
-            ) {
-                LazyVerticalStaggeredGrid(
-                    columns = StaggeredGridCells.Fixed(AppSettings.columns),
-                    state = state,
-                    contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 6.dp, bottom = 110.dp),
-                    horizontalArrangement = Arrangement.spacedBy(Themes.current.gap.dp),
-                    verticalItemSpacing = Themes.current.gap.dp,
-                    modifier = Modifier.fillMaxSize().nestedScroll(toTop.connection),
-                ) {
-                    if (vm.forYou && Interests.visible().none { it.enabled }) {
-                        item(span = StaggeredGridItemSpan.FullLine) {
-                            Text(
-                                "Nothing learned yet, so this shows popular posts. Favorite or download some, search, or add tags in Settings > Recommendations to shape it.",
-                                Modifier.padding(12.dp), color = Muted, fontSize = 14.sp,
-                            )
-                        }
-                    }
-                    items(vm.posts, key = { it.id }) { PinCard(it, onOpen, onMore) }
-                    if (vm.tags.startsWith("id:") && vm.posts.isEmpty() && !vm.loading && vm.error == null) {
-                        item(span = StaggeredGridItemSpan.FullLine) {
-                            Text(
-                                "Nothing to show for this ID. The post may not exist, may not have an image or video, or its rating is turned off in Settings.",
-                                Modifier.padding(24.dp), color = Muted,
-                            )
-                        }
-                    }
-                    if (!AppSettings.endless && !vm.endReached && !vm.loading && vm.posts.isNotEmpty()) {
-                        item(span = StaggeredGridItemSpan.FullLine) {
-                            Box(Modifier.fillMaxWidth().padding(8.dp), Alignment.Center) {
-                                TextButton(onClick = vm::loadMore) { Text("Load more") }
-                            }
-                        }
-                    }
-                    vm.error?.let { msg ->
-                        item(span = StaggeredGridItemSpan.FullLine) {
-                            Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(msg, color = Muted)
-                                TextButton(onClick = { vm.loadMore().also { if (vm.posts.isEmpty()) vm.refresh() } }) { Text("Retry") }
-                            }
-                        }
-                    }
-                    if (vm.loading && !vm.refreshing) {
-                        item(span = StaggeredGridItemSpan.FullLine) {
-                            Box(Modifier.fillMaxWidth().padding(16.dp), Alignment.Center) {
-                                CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 3.dp)
-                            }
-                        }
-                    }
-                }
-            }
+            FeedGrid(vm, state, toTop, onOpen, onMore, bottomPad = 110.dp, Modifier.weight(1f))
         }
         // sits above the bottom buttons
         ToTopButton(toTop, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 96.dp))
         // keeps the clock and battery readable while the feed runs under the status bar
-        if (!barsVisible) {
-            Box(
-                Modifier.align(Alignment.TopStart).fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars)
-                    .background(Brush.verticalGradient(listOf(AppBackground.copy(alpha = 0.7f), Color.Transparent)))
-            )
+        if (!barsVisible) StatusScrim(Modifier.align(Alignment.TopStart))
+    }
+}
+
+/** Darkens the status bar area a little while a feed scrolls under it. */
+@Composable
+fun StatusScrim(modifier: Modifier = Modifier) {
+    Box(
+        modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars)
+            .background(Brush.verticalGradient(listOf(AppBackground.copy(alpha = 0.7f), Color.Transparent)))
+    )
+}
+
+/** The posts of [vm] as a pull-to-refresh grid. Used by the home page and by every feed page. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun FeedGrid(
+    vm: FeedViewModel,
+    state: LazyStaggeredGridState,
+    toTop: ToTop,
+    onOpen: (Post) -> Unit,
+    onMore: (Post) -> Unit,
+    bottomPad: Dp,
+    modifier: Modifier = Modifier,
+) {
+    val nearEnd by remember {
+        derivedStateOf {
+            val info = state.layoutInfo
+            val last = info.visibleItemsInfo.lastOrNull()?.index ?: 0
+            info.totalItemsCount > 0 && last >= info.totalItemsCount - 8
+        }
+    }
+    LaunchedEffect(nearEnd, vm.posts.size) { if (nearEnd && AppSettings.endless) vm.loadMore() }
+    PullToRefreshBox(
+        isRefreshing = vm.refreshing,
+        onRefresh = { Interests.shuffleChips(); vm.refresh() },
+        modifier = modifier,
+    ) {
+        LazyVerticalStaggeredGrid(
+            columns = StaggeredGridCells.Fixed(AppSettings.columns),
+            state = state,
+            contentPadding = PaddingValues(start = 4.dp, end = 4.dp, top = 6.dp, bottom = bottomPad),
+            horizontalArrangement = Arrangement.spacedBy(Themes.current.gap.dp),
+            verticalItemSpacing = Themes.current.gap.dp,
+            modifier = Modifier.fillMaxSize().nestedScroll(toTop.connection),
+        ) {
+            if (vm.forYou && Interests.visible().none { it.enabled }) {
+                item(span = StaggeredGridItemSpan.FullLine) {
+                    Text(
+                        "Nothing learned yet, so this shows popular posts. Favorite or download some, search, or add tags in Settings > Recommendations to shape it.",
+                        Modifier.padding(12.dp), color = Muted, fontSize = 14.sp,
+                    )
+                }
+            }
+            items(vm.posts, key = { it.id }) { PinCard(it, onOpen, onMore) }
+            if (vm.tags.startsWith("id:") && vm.posts.isEmpty() && !vm.loading && vm.error == null) {
+                item(span = StaggeredGridItemSpan.FullLine) {
+                    Text(
+                        "Nothing to show for this ID. The post may not exist, may not have an image or video, or its rating is turned off in Settings.",
+                        Modifier.padding(24.dp), color = Muted,
+                    )
+                }
+            }
+            if (!AppSettings.endless && !vm.endReached && !vm.loading && vm.posts.isNotEmpty()) {
+                item(span = StaggeredGridItemSpan.FullLine) {
+                    Box(Modifier.fillMaxWidth().padding(8.dp), Alignment.Center) {
+                        TextButton(onClick = vm::loadMore) { Text("Load more") }
+                    }
+                }
+            }
+            vm.error?.let { msg ->
+                item(span = StaggeredGridItemSpan.FullLine) {
+                    Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(msg, color = Muted)
+                        TextButton(onClick = { vm.loadMore().also { if (vm.posts.isEmpty()) vm.refresh() } }) { Text("Retry") }
+                    }
+                }
+            }
+            if (vm.loading && !vm.refreshing) {
+                item(span = StaggeredGridItemSpan.FullLine) {
+                    Box(Modifier.fillMaxWidth().padding(16.dp), Alignment.Center) {
+                        CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 3.dp)
+                    }
+                }
+            }
         }
     }
 }

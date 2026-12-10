@@ -88,3 +88,29 @@ fun ToTopButton(toTop: ToTop, modifier: Modifier = Modifier) {
         ) { Icon(Icons.Filled.KeyboardArrowUp, "Scroll to top", Modifier.size(30.dp), tint = TextColor) }
     }
 }
+
+/**
+ * For a page with a top bar over a grid: the bar hides when the finger moves up (the grid goes forward)
+ * and comes back when it moves down or the grid is at the top. [connection] goes on the page.
+ */
+class Bars(val grid: LazyStaggeredGridState) {
+    var visible by mutableStateOf(true)
+
+    val connection = object : NestedScrollConnection {
+        override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+            if (available.y < -6f) visible = false
+            else if (available.y > 6f) visible = true
+            return Offset.Zero
+        }
+    }
+}
+
+@Composable
+fun rememberBars(grid: LazyStaggeredGridState): Bars {
+    val bars = remember(grid) { Bars(grid) }
+    val atTop by remember(grid) {
+        derivedStateOf { grid.firstVisibleItemIndex == 0 && grid.firstVisibleItemScrollOffset == 0 }
+    }
+    LaunchedEffect(atTop) { if (atTop) bars.visible = true }
+    return bars
+}

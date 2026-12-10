@@ -17,10 +17,16 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlin.random.Random
 
-class FeedViewModel : ViewModel() {
-    var tags by mutableStateOf("")
+/**
+ * One feed of posts. The home page has one (all posts); every tag search, For You and the favorites page
+ * opens with its own, so each keeps its own place and posts.
+ */
+class FeedViewModel(startTags: String, startForYou: Boolean) : ViewModel() {
+    constructor() : this("", false)
+
+    var tags by mutableStateOf(asPostQuery(startTags))
         private set
-    var forYou by mutableStateOf(false)
+    var forYou by mutableStateOf(startForYou)
         private set
     val posts = mutableStateListOf<Post>()
     var loading by mutableStateOf(false)
@@ -58,16 +64,10 @@ class FeedViewModel : ViewModel() {
         refresh()
     }
 
-    fun showForYou() {
-        if (forYou) return
-        forYou = true
-        feedVersion++
-        tags = ""
-        posts.clear()
-        refresh()
-    }
-
     fun hide(post: Post) { posts.remove(post) }
+
+    /** The page this feed belongs to was closed. */
+    fun close() { job?.cancel() }
 
     fun refresh() {
         page = 1
