@@ -162,6 +162,7 @@ fun App() {
         BackHandler {
             when {
                 tab != 0 -> tab = 0            // Search / Account -> Home
+                vm.forYou || vm.tags.isNotEmpty() -> vm.search("", learn = false)   // a tag, search or For You -> All
                 !homeAtTop -> homeTop++        // Home, scrolled down -> back to the top
                 else -> confirmExit = true     // Home, at the top -> ask before closing
             }
