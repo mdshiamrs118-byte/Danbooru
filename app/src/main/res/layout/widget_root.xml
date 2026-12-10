@@ -99,8 +99,8 @@
         android:gravity="center"
         android:padding="16dp"
         android:textColor="#777777"
-        android:textSize="14sp"
-        android:visibility="gone" />
+        android:text="Loading…"
+        android:textSize="14sp" />
 
     <FrameLayout
         android:id="@+id/controls"

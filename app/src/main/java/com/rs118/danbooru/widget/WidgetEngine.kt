@@ -145,14 +145,14 @@ object WidgetEngine {
         // the same pictures at the same size are not drawn again (that makes the widget blink)
         val layoutSig = layoutSignature(ctx, id, cfg)
         val sig = layoutSig + "|" + cfg.picks.mapNotNull { items.getOrNull(it)?.id } + "|" + message
-        if ((step == 0 || step == 3) && cfg.drawn == sig) {
+        // (step 0 always draws: the home screen forgets what it shows when a widget is added or reloaded)
+        if (step == 3 && cfg.drawn == sig) {
             WidgetStore.put(ctx, id, cfg)
             schedule(ctx, id, cfg)
             return
         }
         try {
-            // only the pictures changed: update just them, so the widget does not blink
-            draw(ctx, id, cfg, items, message, partial = cfg.layout == layoutSig && step != 0)
+            draw(ctx, id, cfg, items, message)
             cfg = cfg.copy(drawn = sig, layout = layoutSig)
         } catch (e: CancellationException) {
             throw e
@@ -242,7 +242,7 @@ object WidgetEngine {
 
     // ---- drawing -----------------------------------------------------------------------------------------------
 
-    private suspend fun draw(ctx: Context, id: Int, cfg: WidgetConfig, items: List<WidgetItem>, message: String?, partial: Boolean) {
+    private suspend fun draw(ctx: Context, id: Int, cfg: WidgetConfig, items: List<WidgetItem>, message: String?) {
         val mgr = AppWidgetManager.getInstance(ctx)
         val dm = ctx.resources.displayMetrics
         val (wDp, hDp) = sizeDp(ctx, id)
@@ -251,7 +251,7 @@ object WidgetEngine {
         var cw = (wDp * dm.density / cols).toInt().coerceAtLeast(16)
         var ch = (hDp * dm.density / rows).toInt().coerceAtLeast(16)
         // a widget update may hold only so many bitmap bytes, so large grids use smaller pictures
-        val budget = dm.widthPixels.toDouble() * dm.heightPixels * 4 * 1.5 * 0.5
+        val budget = min(dm.widthPixels.toDouble() * dm.heightPixels * 4 * 1.5 * 0.5, 5_000_000.0)
         val need = cols.toDouble() * rows * cw * ch * 4
         if (need > budget) {
             val f = sqrt(budget / need)
@@ -285,7 +285,7 @@ object WidgetEngine {
         root.setOnClickPendingIntent(R.id.prev, stepIntent(ctx, id, -1, id * 10 + 1))
         root.setOnClickPendingIntent(R.id.next, stepIntent(ctx, id, 1, id * 10 + 2))
         root.setOnClickPendingIntent(R.id.refresh, stepIntent(ctx, id, 1, id * 10 + 3))
-        if (partial) mgr.partiallyUpdateAppWidget(id, root) else mgr.updateAppWidget(id, root)
+        mgr.updateAppWidget(id, root)
     }
 
     private val cacheLock = Any()
