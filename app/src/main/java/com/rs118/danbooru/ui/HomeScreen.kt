@@ -132,6 +132,8 @@ fun HomeScreen(
         add(Chip("All", 0, ""))
         add(Chip("For You", 1, ""))
         Interests.chipTags().forEach { add(Chip(it.replace('_', ' '), 2, it)) }
+        // the tag being viewed stays in the bar even after the others change
+        if (!vm.forYou && vm.tags.isNotEmpty() && ' ' !in vm.tags && none { c -> c.tag == vm.tags }) add(Chip(vm.tags.replace('_', ' '), 2, vm.tags))
         if (AppSettings.exploreChips) Interests.explore.forEach { t ->
             if (none { c -> c.tag == t }) add(Chip(t.replace('_', ' '), 2, t))
         }
@@ -158,8 +160,8 @@ fun HomeScreen(
                         },
                         onSelect = { c ->
                             when (c.kind) {
-                                0 -> vm.search("", learn = false)
-                                1 -> vm.showForYou()
+                                0 -> { Interests.shuffleChips(); vm.search("", learn = false) }
+                                1 -> { Interests.shuffleChips(); vm.showForYou() }
                                 else -> vm.search(c.tag, learn = false)
                             }
                         },
@@ -169,7 +171,7 @@ fun HomeScreen(
             }
             PullToRefreshBox(
                 isRefreshing = vm.refreshing,
-                onRefresh = vm::refresh,
+                onRefresh = { Interests.shuffleChips(); vm.refresh() },
                 modifier = Modifier.weight(1f),
             ) {
                 LazyVerticalStaggeredGrid(

@@ -4,6 +4,7 @@ import kotlinx.coroutines.withContext
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -370,9 +371,31 @@ object Interests {
 
     fun clearAll() { forgetLikes(); items.clear(); removed.clear(); boosted.clear(); save() }
 
-    /** Top-bar tags: your strongest interests first. */
-    fun chipTags(): List<String> =
-        items.filter { it.enabled && active(it) }.sortedByDescending { weight(it) }.take(8).map { it.tag }
+    /** Changes with [shuffleChips]; the top-bar tags are drawn from it, so they stay put between recompositions. */
+    private var chipSeed by mutableIntStateOf(Random.nextInt())
+
+    /** Draws a new set of top-bar tags (and new explore tags). */
+    fun shuffleChips() {
+        chipSeed = Random.nextInt()
+        rerollExplore()
+    }
+
+    /**
+     * Top-bar tags: your three strongest interests always, then a few more drawn at random
+     * (stronger ones more often), so the bar is not the same every time.
+     */
+    fun chipTags(): List<String> {
+        val ranked = items.filter { it.enabled && active(it) }.map { it to weight(it) }.sortedByDescending { it.second }
+        val out = ranked.take(3).mapTo(ArrayList()) { it.first.tag }
+        val rest = ranked.drop(3).toMutableList()
+        val rnd = Random(chipSeed)
+        repeat(minOf(5, rest.size)) {
+            var r = rnd.nextDouble() * rest.sumOf { it.second }
+            val idx = rest.indexOfFirst { r -= it.second; r <= 0 }.coerceAtLeast(0)
+            out.add(rest.removeAt(idx).first.tag)
+        }
+        return out
+    }
 
     /** Tags the For You feed draws from. With nothing learned yet it falls back to popular posts. */
     fun pool(): List<Interest> =
@@ -390,17 +413,27 @@ object Interests {
         return out
     }
 
-    /** Picks a few random popular tags you have not got yet, for variety. */
+    private var popular: List<String> = emptyList()
+
+    /** Loads the popular tags once and picks the first few explore tags. */
     suspend fun loadExplore() {
-        if (explore.isNotEmpty()) return
-        val popular = try {
+        if (popular.isNotEmpty()) return
+        popular = try {
             DanbooruApi.popularTags(3) + DanbooruApi.popularTags(4)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             emptyList()
         }.ifEmpty { listOf("scenery", "original", "landscape", "cat", "touhou", "genshin_impact") }
+        rerollExplore()
+    }
+
+    /** Picks a few random popular tags you have not got yet, for variety. */
+    private fun rerollExplore() {
+        if (popular.isEmpty()) return
         val have = items.map { it.tag }.toSet()
-        explore.addAll(popular.filter { it !in have }.distinct().shuffled().take(3))
+        val next = popular.filter { it !in have }.distinct().shuffled().take(3)
+        explore.clear()
+        explore.addAll(next)
     }
 }
