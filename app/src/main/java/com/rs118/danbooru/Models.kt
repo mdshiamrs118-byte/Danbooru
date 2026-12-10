@@ -69,12 +69,17 @@ fun formatTime(ms: Long): String {
     return if (s >= 3600) "${s / 3600}:$mmss" else mmss
 }
 
-/** Best thumbnail for the grid: 720px variant, then 360px, then the large file. */
+/** The grid picture, sized by the Preview quality setting; a missing size falls back to the nearest one. */
 val Post.gridUrl: String?
     get() {
         val v = media?.variants.orEmpty()
-        return v.firstOrNull { it.type == "720x720" }?.url
-            ?: v.firstOrNull { it.type == "360x360" }?.url
+        val order = when (AppSettings.previewQuality) {
+            0 -> listOf("180x180", "360x360", "720x720")
+            1 -> listOf("360x360", "720x720", "180x180")
+            3 -> listOf("sample", "720x720", "360x360")
+            else -> listOf("720x720", "360x360", "180x180")
+        }
+        return order.firstNotNullOfOrNull { t -> v.firstOrNull { it.type == t }?.url }
             // a video's large file is the video itself, which can't be shown as a picture
             ?: if (isVideo) previewUrl else largeUrl ?: previewUrl
     }

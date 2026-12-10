@@ -12,6 +12,8 @@ object AppSettings {
     private lateinit var prefs: SharedPreferences
 
     var columns by mutableIntStateOf(2)          // grid columns (1-4)
+    var previewQuality by mutableIntStateOf(2)   // grid picture size: 0 low, 1 medium, 2 high, 3 highest
+        private set
         private set
     var endless by mutableStateOf(true)          // endless scrolling on the home feed
         private set
@@ -45,6 +47,7 @@ object AppSettings {
         if (::prefs.isInitialized) return
         prefs = ctx.applicationContext.getSharedPreferences("danbooru", Context.MODE_PRIVATE)
         columns = prefs.getInt("columns", 2).coerceIn(1, 4)
+        previewQuality = prefs.getInt("preview_quality", 2).coerceIn(0, 3)
         endless = prefs.getBoolean("endless", true)
         ratings = prefs.getString("ratings", "gsqe").orEmpty().ifEmpty { "gsqe" }
         slideSeconds = prefs.getInt("slide_seconds", 5)
@@ -63,6 +66,7 @@ object AppSettings {
 
     fun allows(rating: String) = rating in ratings
 
+    fun changePreviewQuality(v: Int) { previewQuality = v; prefs.edit().putInt("preview_quality", v).apply() }
     fun changeColumns(v: Int) { columns = v; prefs.edit().putInt("columns", v).apply() }
     fun changeMaxDownloads(v: Int) { maxDownloads = v.coerceIn(1, 6); prefs.edit().putInt("max_downloads", maxDownloads).apply() }
     fun changeTagColumns(v: Int) { tagColumns = v; prefs.edit().putInt("tag_columns", v).apply() }

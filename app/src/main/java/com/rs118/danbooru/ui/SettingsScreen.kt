@@ -54,6 +54,14 @@ fun SettingsScreen(history: HistoryStore, onBack: () -> Unit, onRecommendations:
             Row(Modifier.padding(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 (1..4).forEach { n -> Choice("$n", AppSettings.columns == n) { AppSettings.changeColumns(n) } }
             }
+            Text("Preview quality", Modifier.padding(horizontal = 24.dp, vertical = 6.dp), fontSize = 17.sp)
+            Row(Modifier.padding(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("Low", "Medium", "High", "Highest").forEachIndexed { i, l -> Choice(l, AppSettings.previewQuality == i) { AppSettings.changePreviewQuality(i) } }
+            }
+            Text(
+                "The size of the pictures in feeds. Lower uses less data and loads faster; Highest is sharpest but slow on mobile data.",
+                Modifier.padding(horizontal = 24.dp, vertical = 6.dp), fontSize = 13.sp, color = Muted,
+            )
             SwitchRow("Endless scrolling", "Off shows a Load more button at the end of the home feed", AppSettings.endless) {
                 AppSettings.changeEndless(it)
             }
