@@ -69,7 +69,10 @@ object WidgetEngine {
         Favorites.init(ctx)
     }
 
-    /** [step]: 0 draw again, 1 next, -1 back, 2 the timer went off (same as next, or random), 3 resized (draws only if needed). */
+    /**
+     * [step]: 0 the system asked for a redraw, 1 next, -1 back, 2 the timer went off (same as next, or random),
+     * 3 resized (draws only if the size really changed), 4 you saved the settings (always draws).
+     */
     fun enqueue(ctx: Context, id: Int, step: Int) {
         val req = OneTimeWorkRequestBuilder<WidgetWorker>().setInputData(workDataOf("id" to id, "step" to step)).build()
         WorkManager.getInstance(ctx.applicationContext).enqueueUniqueWork("widget-$id", ExistingWorkPolicy.APPEND_OR_REPLACE, req)
@@ -101,6 +104,14 @@ object WidgetEngine {
         val cfg0 = WidgetStore.get(ctx, id) ?: return
         val cells = (cfg0.cols * cfg0.rows).coerceAtLeast(1)
         val now = System.currentTimeMillis()
+        // loop breakers: a tick that comes too soon after the last move is a duplicate, and the home screen
+        // asking again and again for a redraw is answered only a few times a minute
+        if (step == 2 && cfg0.refreshSec > 0 && now - cfg0.stepAt < max(cfg0.refreshSec, MIN_REFRESH_SEC) * 700) {
+            schedule(ctx, id, cfg0)
+            return
+        }
+        if ((step == 0 || step == 3) && WidgetStore.recentDraws(ctx, id, 60_000) >= 4) return
+        val keep = step == 0 || step == 3 || step == 4
         var items = WidgetStore.items(ctx, id)
         var start = cfg0.start
         var fetchedAt = cfg0.fetchedAt
@@ -133,27 +144,30 @@ object WidgetEngine {
             val need = min(cells, n)
             val valid = picks.size == need && picks.all { it in 0 until n }
             if (cfg0.random) {
-                if ((step != 0 && step != 3) || !valid) picks = (0 until n).shuffled().take(need)
-            } else if ((step != 0 && step != 3) || !valid) {
+                if (!keep || !valid) picks = (0 until n).shuffled().take(need)
+            } else if (!keep || !valid) {
                 val s = Math.floorMod(start + if (step == 1 || step == 2) cells else if (step == -1) -cells else 0, n)
                 start = s
                 picks = List(need) { (s + it) % n }
             }
         }
 
-        var cfg = cfg0.copy(start = start, picks = picks, fetchedAt = fetchedAt)
+        var cfg = cfg0.copy(start = start, picks = picks, fetchedAt = fetchedAt, stepAt = if (step == 1 || step == 2 || step == -1) now else cfg0.stepAt)
         // the same pictures at the same size are not drawn again (that makes the widget blink)
         val layoutSig = layoutSignature(ctx, id, cfg)
         val sig = layoutSig + "|" + cfg.picks.mapNotNull { items.getOrNull(it)?.id } + "|" + message
         // (step 0 always draws: the home screen forgets what it shows when a widget is added or reloaded)
-        if (step == 3 && cfg.drawn == sig) {
+        val (w, h) = sizeDp(ctx, id)
+        val sameSize = cfg.dw > 0 && kotlin.math.abs(w - cfg.dw) <= cfg.dw * 0.15 && kotlin.math.abs(h - cfg.dh) <= cfg.dh * 0.15
+        if (step == 3 && cfg.drawn == sig && sameSize) {
             WidgetStore.put(ctx, id, cfg)
             schedule(ctx, id, cfg)
             return
         }
         try {
             draw(ctx, id, cfg, items, message)
-            cfg = cfg.copy(drawn = sig, layout = layoutSig)
+            cfg = cfg.copy(drawn = sig, layout = layoutSig, dw = w, dh = h)
+            if (step == 0 || step == 3) WidgetStore.noteDraw(ctx, id)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
@@ -234,10 +248,9 @@ object WidgetEngine {
 
     /** What forces the layout to be set again: the grid, the arrows, the size, a reboot or an app update. */
     private fun layoutSignature(ctx: Context, id: Int, cfg: WidgetConfig): String {
-        val (w, h) = sizeDp(ctx, id)
         val boot = android.provider.Settings.Global.getInt(ctx.contentResolver, android.provider.Settings.Global.BOOT_COUNT, 0)
         val updated = runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).lastUpdateTime }.getOrDefault(0L)
-        return "${cfg.cols}x${cfg.rows}|${cfg.arrows}|${w / 8}x${h / 8}|$boot|$updated"
+        return "${cfg.cols}x${cfg.rows}|${cfg.arrows}|$boot|$updated"
     }
 
     // ---- drawing -----------------------------------------------------------------------------------------------

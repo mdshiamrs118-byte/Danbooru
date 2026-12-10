@@ -30,7 +30,7 @@ class WidgetConfigActivity : ComponentActivity() {
                     initial = initial,
                     onSave = { cfg ->
                         WidgetStore.put(this, id, cfg)
-                        WidgetEngine.enqueue(this, id, 0)
+                        WidgetEngine.enqueue(this, id, 4)
                         setResult(Activity.RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id))
                         finish()
                     },

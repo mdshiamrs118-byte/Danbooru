@@ -91,7 +91,7 @@ fun WidgetsScreen(onBack: () -> Unit) {
             initial = e.config,
             onSave = { cfg ->
                 WidgetStore.put(ctx, e.id, cfg)
-                WidgetEngine.enqueue(ctx, e.id, 0)
+                WidgetEngine.enqueue(ctx, e.id, 4)
                 editing = null
                 version++
             },
@@ -119,7 +119,7 @@ fun WidgetsScreen(onBack: () -> Unit) {
                         Text(p.kind.label, fontSize = 17.sp, fontWeight = FontWeight.Medium)
                         Text(describe(p.config), fontSize = 13.sp, color = Muted)
                     }
-                    TextButton(onClick = { WidgetEngine.enqueue(ctx, p.id, 2); Library.toast("Refreshing") }) { Text("Refresh") }
+                    TextButton(onClick = { WidgetEngine.enqueue(ctx, p.id, 1); Library.toast("Refreshing") }) { Text("Refresh") }
                 }
             }
 

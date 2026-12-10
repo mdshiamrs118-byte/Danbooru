@@ -26,6 +26,9 @@ data class WidgetConfig(
     val picks: List<Int> = emptyList(),
     val fetchedAt: Long = 0,
     val drawn: String = "",
+    val stepAt: Long = 0,              // when the pictures last moved on (the timer ignores ticks that come too soon)
+    val dw: Int = 0,                   // size (dp) it was last drawn at
+    val dh: Int = 0,
     val layout: String = "",           // the part of it that needs the layout rebuilt when it changes            // what is on screen now, so the same picture is not drawn again
 )
 
@@ -75,8 +78,20 @@ object WidgetStore {
         runCatching { itemsFile(ctx, id).writeText(json.encodeToString(kotlinx.serialization.builtins.ListSerializer(WidgetItem.serializer()), items)) }
     }
 
+    /** How many times it was drawn without you asking, in the last [ms]. Breaks a loop if the home screen keeps asking. */
+    fun recentDraws(ctx: Context, id: Int, ms: Long): Int {
+        val now = System.currentTimeMillis()
+        return prefs(ctx).getString("d$id", "").orEmpty().split(',').mapNotNull { it.toLongOrNull() }.count { now - it < ms }
+    }
+
+    fun noteDraw(ctx: Context, id: Int) {
+        val now = System.currentTimeMillis()
+        val keep = prefs(ctx).getString("d$id", "").orEmpty().split(',').mapNotNull { it.toLongOrNull() }.filter { now - it < 120_000 }
+        prefs(ctx).edit().putString("d$id", (keep + now).joinToString(",")).apply()
+    }
+
     fun remove(ctx: Context, id: Int) {
-        prefs(ctx).edit().remove("w$id").apply()
+        prefs(ctx).edit().remove("w$id").remove("d$id").apply()
         runCatching { itemsFile(ctx, id).delete() }
     }
 
