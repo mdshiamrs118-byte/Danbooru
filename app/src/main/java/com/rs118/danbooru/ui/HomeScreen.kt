@@ -238,7 +238,7 @@ fun FeedGrid(
             vm.error?.let { msg ->
                 item(span = StaggeredGridItemSpan.FullLine) {
                     Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(msg, color = Muted)
+                        ErrorText(msg)
                         TextButton(onClick = { vm.loadMore().also { if (vm.posts.isEmpty()) vm.refresh() } }) { Text("Retry") }
                     }
                 }

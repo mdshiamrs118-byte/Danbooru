@@ -5,7 +5,6 @@ import android.appwidget.AppWidgetProvider
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.os.Bundle
 
 /** What the system calls for a widget. All the work is in [WidgetEngine]. */
 abstract class PictureWidget(private val kind: WidgetKind) : AppWidgetProvider() {
@@ -14,10 +13,6 @@ abstract class PictureWidget(private val kind: WidgetKind) : AppWidgetProvider()
             if (WidgetStore.get(ctx, id) == null) WidgetStore.put(ctx, id, kind.base)
             WidgetEngine.enqueue(ctx, id, 0)
         }
-    }
-
-    override fun onAppWidgetOptionsChanged(ctx: Context, mgr: AppWidgetManager, id: Int, newOptions: Bundle) {
-        WidgetEngine.enqueueResize(ctx, id)       // resized: the grid stays as set, the pictures are cut to the new size
     }
 
     override fun onDeleted(ctx: Context, ids: IntArray) {

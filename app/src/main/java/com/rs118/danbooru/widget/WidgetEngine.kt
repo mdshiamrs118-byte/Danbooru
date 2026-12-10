@@ -70,21 +70,21 @@ object WidgetEngine {
     }
 
     /**
-     * [step]: 0 the system asked for a redraw, 1 next, -1 back, 2 the timer went off (same as next, or random),
-     * 3 resized (draws only if the size really changed), 4 you saved the settings (always draws).
+     * [step]: 0 the system asked for a redraw (ignored if it was drawn a moment ago), 1 next, -1 back,
+     * 2 the timer went off (same as next, or random), 4 you saved the settings (always draws).
      */
     fun enqueue(ctx: Context, id: Int, step: Int) {
         val req = OneTimeWorkRequestBuilder<WidgetWorker>().setInputData(workDataOf("id" to id, "step" to step)).build()
         WorkManager.getInstance(ctx.applicationContext).enqueueUniqueWork("widget-$id", ExistingWorkPolicy.APPEND_OR_REPLACE, req)
     }
 
-    /** Resizing sends many size changes in a row. Only the last one is drawn, a moment after you let go. */
-    fun enqueueResize(ctx: Context, id: Int) {
+    /** Draws again a little later. Used after the settings are saved, because the home screen resets a new widget right after. */
+    fun enqueueLater(ctx: Context, id: Int, step: Int, delayMs: Long) {
         val req = OneTimeWorkRequestBuilder<WidgetWorker>()
-            .setInputData(workDataOf("id" to id, "step" to 3))
-            .setInitialDelay(700, java.util.concurrent.TimeUnit.MILLISECONDS)
+            .setInputData(workDataOf("id" to id, "step" to step))
+            .setInitialDelay(delayMs, java.util.concurrent.TimeUnit.MILLISECONDS)
             .build()
-        WorkManager.getInstance(ctx.applicationContext).enqueueUniqueWork("widget-resize-$id", ExistingWorkPolicy.REPLACE, req)
+        WorkManager.getInstance(ctx.applicationContext).enqueueUniqueWork("widget-late-$id", ExistingWorkPolicy.REPLACE, req)
     }
 
     private val locks = java.util.concurrent.ConcurrentHashMap<Int, kotlinx.coroutines.sync.Mutex>()
@@ -110,8 +110,9 @@ object WidgetEngine {
             schedule(ctx, id, cfg0)
             return
         }
-        if ((step == 0 || step == 3) && WidgetStore.recentDraws(ctx, id, 60_000) >= 4) return
-        val keep = step == 0 || step == 3 || step == 4
+        // the home screen asks for a redraw now and then; drawing every time it asks would make the widget blink
+        if (step == 0 && now - cfg0.drawnAt < 20_000) return
+        val keep = step == 0 || step == 4
         var items = WidgetStore.items(ctx, id)
         var start = cfg0.start
         var fetchedAt = cfg0.fetchedAt
@@ -153,26 +154,13 @@ object WidgetEngine {
         }
 
         var cfg = cfg0.copy(start = start, picks = picks, fetchedAt = fetchedAt, stepAt = if (step == 1 || step == 2 || step == -1) now else cfg0.stepAt)
-        // the same pictures at the same size are not drawn again (that makes the widget blink)
-        val layoutSig = layoutSignature(ctx, id, cfg)
-        val sig = layoutSig + "|" + cfg.picks.mapNotNull { items.getOrNull(it)?.id } + "|" + message
-        // (step 0 always draws: the home screen forgets what it shows when a widget is added or reloaded)
-        val (w, h) = sizeDp(ctx, id)
-        val sameSize = cfg.dw > 0 && kotlin.math.abs(w - cfg.dw) <= cfg.dw * 0.15 && kotlin.math.abs(h - cfg.dh) <= cfg.dh * 0.15
-        if (step == 3 && cfg.drawn == sig && sameSize) {
-            WidgetStore.put(ctx, id, cfg)
-            schedule(ctx, id, cfg)
-            return
-        }
         try {
             draw(ctx, id, cfg, items, message)
-            cfg = cfg.copy(drawn = sig, layout = layoutSig, dw = w, dh = h)
-            if (step == 0 || step == 3) WidgetStore.noteDraw(ctx, id)
+            cfg = cfg.copy(drawnAt = now)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
             showError(ctx, id, e)
-            cfg = cfg.copy(drawn = "", layout = "")
         }
         WidgetStore.put(ctx, id, cfg)
         schedule(ctx, id, cfg)
@@ -244,13 +232,6 @@ object WidgetEngine {
         val w = (if (portrait) opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH) else opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH)).takeIf { it > 0 } ?: 250
         val h = (if (portrait) opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT) else opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT)).takeIf { it > 0 } ?: 250
         return w to h
-    }
-
-    /** What forces the layout to be set again: the grid, the arrows, the size, a reboot or an app update. */
-    private fun layoutSignature(ctx: Context, id: Int, cfg: WidgetConfig): String {
-        val boot = android.provider.Settings.Global.getInt(ctx.contentResolver, android.provider.Settings.Global.BOOT_COUNT, 0)
-        val updated = runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).lastUpdateTime }.getOrDefault(0L)
-        return "${cfg.cols}x${cfg.rows}|${cfg.arrows}|$boot|$updated"
     }
 
     // ---- drawing -----------------------------------------------------------------------------------------------

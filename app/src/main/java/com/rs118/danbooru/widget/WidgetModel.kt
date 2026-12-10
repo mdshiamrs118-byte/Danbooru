@@ -25,11 +25,8 @@ data class WidgetConfig(
     val start: Int = 0,
     val picks: List<Int> = emptyList(),
     val fetchedAt: Long = 0,
-    val drawn: String = "",
     val stepAt: Long = 0,              // when the pictures last moved on (the timer ignores ticks that come too soon)
-    val dw: Int = 0,                   // size (dp) it was last drawn at
-    val dh: Int = 0,
-    val layout: String = "",           // the part of it that needs the layout rebuilt when it changes            // what is on screen now, so the same picture is not drawn again
+    val drawnAt: Long = 0,             // when it was last drawn
 )
 
 /** The four widgets offered in the widget picker. They only differ in their starting settings. */

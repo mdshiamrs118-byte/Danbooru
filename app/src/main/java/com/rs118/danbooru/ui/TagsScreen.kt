@@ -172,7 +172,7 @@ fun TagsScreen(vm: TagsViewModel, onBack: () -> Unit, onSearch: (String) -> Unit
             vm.error?.let { msg ->
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(msg, color = Muted)
+                        ErrorText(msg)
                         TextButton(onClick = vm::retry) { Text("Retry") }
                     }
                 }

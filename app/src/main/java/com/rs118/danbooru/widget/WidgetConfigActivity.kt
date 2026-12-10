@@ -31,6 +31,7 @@ class WidgetConfigActivity : ComponentActivity() {
                     onSave = { cfg ->
                         WidgetStore.put(this, id, cfg)
                         WidgetEngine.enqueue(this, id, 4)
+                        WidgetEngine.enqueueLater(this, id, 4, 3000)   // the home screen resets a new widget just after this
                         setResult(Activity.RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id))
                         finish()
                     },
