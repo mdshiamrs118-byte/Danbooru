@@ -8,7 +8,8 @@ import com.rs118.danbooru.isVideo
 import com.rs118.danbooru.Themes
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.border
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.material.icons.filled.Check
@@ -291,7 +292,7 @@ private fun ChipRow(chips: List<Chip>, isSelected: (Chip) -> Boolean, onSelect: 
     }
 }
 
-/** An image in a grid. Long-press starts selecting; while selecting, a tap adds or removes. */
+/** An image in a grid. Swiping it left or right starts selecting; while selecting, a tap adds or removes. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun PinCard(post: Post, onOpen: (Post) -> Unit, onMore: (Post) -> Unit) {
@@ -303,13 +304,26 @@ fun PinCard(post: Post, onOpen: (Post) -> Unit, onMore: (Post) -> Unit) {
     val scale by animateFloatAsState(if (selected) 0.93f else 1f, label = "selected")
     Column(
         Modifier.graphicsLayer { scaleX = scale; scaleY = scale }
-            .combinedClickable(
-                onClick = { if (selecting) Selection.toggle(post) else onOpen(post) },
-                onLongClick = {
-                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    if (!Selection.has(post.id)) Selection.toggle(post)
-                },
-            )
+            .pointerInput(post.id) {
+                // swiping the card sideways (either way) selects it; vertical scrolling is left to the grid
+                val trigger = 36.dp.toPx()
+                var moved = 0f
+                detectHorizontalDragGestures(
+                    onDragStart = { moved = 0f },
+                    onDragEnd = { moved = 0f },
+                    onDragCancel = { moved = 0f },
+                ) { _, dx ->
+                    moved += dx
+                    if (kotlin.math.abs(moved) > trigger) {
+                        moved = 0f
+                        if (!Selection.has(post.id)) {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            Selection.toggle(post)
+                        }
+                    }
+                }
+            }
+            .clickable { if (selecting) Selection.toggle(post) else onOpen(post) }
     ) {
         Box {
             AsyncImage(
