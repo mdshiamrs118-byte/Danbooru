@@ -32,6 +32,7 @@ object TaskerEngine {
         AppSettings.init(app); Session.init(app); Blocklist.init(app)
         if (!AppSettings.tasker) return fail("Tasker plug-in is off. Turn it on in Danbooru > Settings.")
         val made = ArrayList<Made>()
+        val errors = ArrayList<String>()
         var picked: List<Post> = emptyList()
         return try {
             withTimeoutOrNull(budgetMs) {
@@ -40,7 +41,13 @@ object TaskerEngine {
                 coroutineScope {
                     picked.mapIndexed { i, post ->
                         async(Dispatchers.IO) {
-                            runCatching { publish(app, post, p.size, p.name, i + 1, picked.size) }.getOrNull()?.let { synchronized(made) { made.add(it) } }
+                            try {
+                                synchronized(made) { made.add(publish(app, post, p.size, p.name, i + 1, picked.size)) }
+                            } catch (e: kotlinx.coroutines.CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                synchronized(errors) { errors.add("post ${post.id}: ${e.message ?: e.javaClass.simpleName}") }
+                            }
                         }
                     }.awaitAll()
                 }
@@ -51,7 +58,7 @@ object TaskerEngine {
             when {
                 list.isNotEmpty() -> success(list)
                 picked.isEmpty() -> fail("No matching pictures found.")
-                else -> fail("The pictures could not be downloaded in time.")
+                else -> fail(synchronized(errors) { errors.firstOrNull() } ?: "The pictures could not be downloaded in time.")
             }
         } catch (e: Exception) {
             fail(e.message ?: e.javaClass.simpleName)
@@ -133,43 +140,53 @@ object TaskerEngine {
 
     private suspend fun publish(app: Context, post: Post, size: String, rename: String, n: Int, total: Int): Made = withContext(Dispatchers.IO) {
         val video = post.isVideo
-        val url = when {
-            video -> post.downloadUrl
-            size == "original" -> post.downloadUrl
-            size == "preview" -> post.gridUrl
-            else -> post.largeUrl ?: post.downloadUrl
-        } ?: error("No picture address for post ${post.id}")
-        val ext = if (video) post.downloadExt else extOf(url).ifBlank { post.downloadExt }
-        val stage = File(app.cacheDir, "tasker-${post.id}.$ext")
-        try {
-            val local = if (post.id > 0) Library.local(post.id) else null
-            if (local != null && size == "original" && !video || local != null && video) {
-                val ins: InputStream? = when (local) {
-                    is File -> local.inputStream()
-                    is Uri -> app.contentResolver.openInputStream(local)
-                    else -> null
+        // the wanted address first; the others are tried if it can't be downloaded
+        val urls = when {
+            video || size == "original" -> listOf(post.downloadUrl, post.largeUrl, post.gridUrl)
+            size == "preview" -> listOf(post.gridUrl, post.previewUrl, post.largeUrl, post.downloadUrl)
+            else -> listOf(post.largeUrl, post.downloadUrl, post.gridUrl)
+        }.filterNotNull().distinct()
+        if (urls.isEmpty()) error("No picture address for post ${post.id}")
+        var last: Exception? = null
+        for (url in urls) {
+            val ext = if (video && url == post.downloadUrl) post.downloadExt else extOf(url).ifBlank { post.downloadExt }
+            val stage = File(app.cacheDir, "tasker-${post.id}.$ext")
+            try {
+                val local = if (post.id > 0) Library.local(post.id) else null
+                if (local != null && url == post.downloadUrl) {
+                    val ins: InputStream? = when (local) {
+                        is File -> local.inputStream()
+                        is Uri -> app.contentResolver.openInputStream(local)
+                        else -> null
+                    }
+                    if (ins != null) ins.use { i -> stage.outputStream().use { o -> i.copyTo(o) } } else DanbooruApi.download(url, stage)
+                } else DanbooruApi.download(url, stage)
+                if (stage.length() == 0L) error("empty file")
+                val base = rename.replace(Regex("[\\\\/:*?\"<>|]"), "").trim().removeSuffix(".$ext")
+                val finalName = when {
+                    base.isBlank() -> url.substringBefore('?').substringAfterLast('/').ifBlank { "post-${post.id}.$ext" }
+                    total == 1 -> "$base.$ext"
+                    else -> "$base($n).$ext"
                 }
-                if (ins != null) ins.use { i -> stage.outputStream().use { o -> i.copyTo(o) } } else DanbooruApi.download(url, stage)
-            } else DanbooruApi.download(url, stage)
-            val base = rename.replace(Regex("[\\\\/:*?\"<>|]"), "").trim().removeSuffix(".$ext")
-            val finalName = when {
-                base.isBlank() -> url.substringBefore('?').substringAfterLast('/').ifBlank { "post-${post.id}.$ext" }
-                total == 1 -> "$base.$ext"
-                else -> "$base($n).$ext"
+                // the real size of the file, which depends on the picture size chosen
+                val dims = if (video) null else runCatching {
+                    val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    android.graphics.BitmapFactory.decodeFile(stage.path, o)
+                    o.outWidth to o.outHeight
+                }.getOrNull()
+                return@withContext store(app, stage, finalName, video, post).also {
+                    it.w = dims?.first?.takeIf { v -> v > 0 } ?: post.width
+                    it.h = dims?.second?.takeIf { v -> v > 0 } ?: post.height
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                last = e
+            } finally {
+                stage.delete()
             }
-            // the real size of the file, which depends on the picture size chosen
-            val dims = if (video) null else runCatching {
-                val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                android.graphics.BitmapFactory.decodeFile(stage.path, o)
-                o.outWidth to o.outHeight
-            }.getOrNull()
-            store(app, stage, finalName, video, post).also {
-                it.w = dims?.first?.takeIf { v -> v > 0 } ?: post.width
-                it.h = dims?.second?.takeIf { v -> v > 0 } ?: post.height
-            }
-        } finally {
-            stage.delete()
         }
+        throw last ?: IllegalStateException("download failed")
     }
 
     private fun extOf(url: String) = url.substringBefore('?').substringAfterLast('.', "").lowercase().take(5)
