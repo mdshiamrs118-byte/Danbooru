@@ -46,19 +46,22 @@ class TaskerEventEditActivity : ComponentActivity() {
                         val b = Bundle().apply {
                             putInt("version", 1)
                             putString("event", event); putString("on_finish", onFinish.toString())
-                            putStringArray(
-                                TaskerParams.RELEVANT,
-                                arrayOf(
-                                    "%dan_event\nEvent\nfavorite_added, download_start or download_finish",
-                                    "%dan_id\nPost ID\nID of the post", "%dan_tags\nTags\nTags of the post",
-                                    "%dan_artist\nArtist\nArtist", "%dan_character\nCharacter\nCharacters",
-                                    "%dan_rating\nRating\ng, s, q or e", "%dan_url\nPost link\nDanbooru page",
-                                    "%dan_file\nFile\nSaved file path, when known",
-                                ),
-                            )
                         }
                         val blurb = if (event == "favorite") "Favorite added" else if (onFinish) "Download finished" else "Download started"
-                        setResult(Activity.RESULT_OK, Intent().putExtra(TaskerEditActivity.BUNDLE, b).putExtra(TaskerEditActivity.BLURB, blurb))
+                        setResult(
+                            Activity.RESULT_OK,
+                            Intent().putExtra(TaskerEditActivity.BUNDLE, b).putExtra(TaskerEditActivity.BLURB, blurb)
+                                .putExtra(
+                                    TaskerParams.RELEVANT,
+                                    arrayOf(
+                                        "%dan_event\nEvent\nfavorite_added, download_start or download_finish",
+                                        "%dan_id\nPost ID\nID of the post", "%dan_tags\nTags\nTags of the post",
+                                        "%dan_artist\nArtist\nArtist", "%dan_character\nCharacter\nCharacters",
+                                        "%dan_rating\nRating\ng, s, q or e", "%dan_url\nPost link\nDanbooru page",
+                                        "%dan_file\nFile\nSaved file path, when known",
+                                    ),
+                                ),
+                        )
                         finish()
                     }
                     BackHandler { save() }

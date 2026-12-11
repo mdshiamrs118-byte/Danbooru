@@ -25,13 +25,13 @@ object TaskerEngine {
 
     private const val BUDGET_MS = 9_000L   // a broadcast must finish quickly or Android stops the app
 
-    suspend fun run(app: Context, p: TaskerParams): Result {
+    suspend fun run(app: Context, p: TaskerParams, budgetMs: Long = BUDGET_MS): Result {
         AppSettings.init(app); Session.init(app); Blocklist.init(app)
         if (!AppSettings.tasker) return fail("Tasker plug-in is off. Turn it on in Danbooru > Settings.")
         val made = ArrayList<Made>()
         var picked: List<Post> = emptyList()
         return try {
-            withTimeoutOrNull(BUDGET_MS) {
+            withTimeoutOrNull(budgetMs) {
                 if (p.clean) cleanOld(app)
                 picked = pickPosts(app, p)
                 coroutineScope {

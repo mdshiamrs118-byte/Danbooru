@@ -49,6 +49,8 @@ class TaskerEditActivity : ComponentActivity() {
 
     private fun finishWith(p: TaskerParams) {
         val out = Intent().putExtra(BUNDLE, p.toBundle()).putExtra(BLURB, p.blurb().take(120))
+            .putExtra(TaskerParams.RELEVANT, TaskerParams.VARIABLES.toTypedArray())
+            .putExtra("net.dinglisch.android.tasker.extras.REQUESTED_TIMEOUT", 60_000)
         setResult(Activity.RESULT_OK, out)
         finish()
     }

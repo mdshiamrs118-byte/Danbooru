@@ -29,11 +29,14 @@ object TaskerEvents {
                 putString("url", "https://danbooru.donmai.us/posts/${p.id}")
                 (Library.local(p.id) as? File)?.let { putString("file", it.path) }
             }
-            val i = Intent("net.dinglisch.android.tasker.ACTION_REQUEST_QUERY")
-                .setPackage("net.dinglisch.android.taskerm")
-                .putExtra("net.dinglisch.android.tasker.extras.ACTIVITY_CLASS_NAME", TaskerEventEditActivity::class.java.name)
+            val i = Intent("com.twofortyfouram.locale.intent.action.REQUEST_QUERY")
+                .putExtra("com.twofortyfouram.locale.intent.extra.ACTIVITY", TaskerEventEditActivity::class.java.name)
                 .putExtra(PASS_DATA, data)
                 .putExtra(PASS_ID, synchronized(this) { ++counter })
+            // Android 8+ only delivers these to a named app, so address the Tasker builds; plain one for others
+            listOf("net.dinglisch.android.taskerm", "net.dinglisch.android.tasker").forEach { pkg ->
+                runCatching { ctx.sendBroadcast(Intent(i).setPackage(pkg)) }
+            }
             ctx.sendBroadcast(i)
         }
     }

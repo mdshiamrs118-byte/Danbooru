@@ -21,8 +21,7 @@ data class TaskerParams(
         putString("from", from); putString("to", to); putString("count", count); putString("size", size)
         putString("videos", videos.toString()); putString("clean", clean.toString()); putString("name", name)
         // Tasker replaces %variables inside these fields before it fires the action
-        putString(REPLACE, "tags,from,to,count,name")
-        putStringArray(RELEVANT, VARIABLES.toTypedArray())
+        putString(REPLACE, "tags from to count name")
     }
 
     val countN get() = (count.trim().toIntOrNull() ?: 1).coerceIn(1, 20)
