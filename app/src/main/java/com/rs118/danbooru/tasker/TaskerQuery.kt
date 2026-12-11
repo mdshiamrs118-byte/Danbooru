@@ -30,7 +30,7 @@ class TaskerQuery : BroadcastReceiver() {
             putString("%dan_url", data.getString("url", ""))
             putString("%dan_file", data.getString("file", ""))
         }
-        resultExtras = Bundle().apply { putBundle("net.dinglisch.android.tasker.extras.VARIABLES", vars) }
+        setResultExtras(Bundle().apply { putBundle("net.dinglisch.android.tasker.extras.VARIABLES", vars) })
         resultCode = SATISFIED
     }
 
