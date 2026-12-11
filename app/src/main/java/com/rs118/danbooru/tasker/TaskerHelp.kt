@@ -5,6 +5,8 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.PowerManager
+import android.widget.Toast
+import androidx.core.content.IntentCompat
 import android.provider.Settings
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -29,7 +31,8 @@ fun BackgroundHelp() {
         )
         Link("1. No battery restrictions", "Lets Danbooru run when Tasker asks") { batteryExemption(ctx) }
         Link("2. Autostart", "Xiaomi / Oppo / Vivo / Huawei: turn Danbooru on in the autostart list") { autostart(ctx) }
-        Link("3. App info", "Check Battery = No restrictions; lock the app in recents so swiping it away doesn't stop it") { appInfo(ctx) }
+        Link("3. Ignore app hibernation", "Turns off \"Pause app activity if unused\" so the phone doesn't stop the app") { hibernation(ctx) }
+        Link("4. App info", "Check Battery = No restrictions; lock the app in recents so swiping it away doesn't stop it") { appInfo(ctx) }
     }
 }
 
@@ -49,10 +52,20 @@ private fun appInfo(ctx: Context) {
 
 private fun batteryExemption(ctx: Context) {
     val pm = ctx.getSystemService(Context.POWER_SERVICE) as PowerManager
-    if (pm.isIgnoringBatteryOptimizations(ctx.packageName)) { appInfo(ctx); return }
-    if (!go(ctx, Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${ctx.packageName}")))) {
-        go(ctx, Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
-    }
+    val done = pm.isIgnoringBatteryOptimizations(ctx.packageName)
+    // not allowed yet: the "Allow Danbooru to always run in the background?" popup; already allowed: the battery optimization list
+    if (!done && go(ctx, Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${ctx.packageName}")))) return
+    if (!go(ctx, Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))) appInfo(ctx)
+    if (done) Toast.makeText(ctx, "Already allowed. Find Danbooru under \"Not optimized\" in the list.", Toast.LENGTH_LONG).show()
+}
+
+/** "Pause app activity if unused" (app hibernation): lets the phone reset permissions and stop an app that is not opened for months. */
+private fun hibernation(ctx: Context) {
+    val intent = runCatching { IntentCompat.createManageUnusedAppRestrictionsIntent(ctx, ctx.packageName) }.getOrNull()
+    if (intent != null && go(ctx, intent)) return
+    if (go(ctx, Intent(Intent.ACTION_AUTO_REVOKE_PERMISSIONS, Uri.parse("package:${ctx.packageName}")))) return
+    Toast.makeText(ctx, "Turn off \"Pause app activity if unused\" under Permissions in App info.", Toast.LENGTH_LONG).show()
+    appInfo(ctx)
 }
 
 private fun autostart(ctx: Context) {
@@ -70,5 +83,5 @@ private fun autostart(ctx: Context) {
     for ((pkg, cls) in screens) {
         if (go(ctx, Intent().setComponent(ComponentName(pkg, cls)))) return
     }
-    appInfo(ctx)    // other phones: no separate list, the app info page has the switches
+    Toast.makeText(ctx, "This phone has no separate autostart list. Use option 1, 3 and 4.", Toast.LENGTH_LONG).show()
 }
