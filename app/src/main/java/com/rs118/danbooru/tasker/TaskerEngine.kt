@@ -143,7 +143,9 @@ object TaskerEngine {
         // the wanted address first; the others are tried if it can't be downloaded
         val urls = when {
             video || size == "original" -> listOf(post.downloadUrl, post.largeUrl, post.gridUrl)
-            size == "preview" -> listOf(post.gridUrl, post.previewUrl, post.largeUrl, post.downloadUrl)
+            size == "tiny" -> listOf(variant(post, "180x180"), post.previewUrl, variant(post, "360x360"), post.largeUrl, post.downloadUrl)
+            size == "preview" -> listOf(variant(post, "360x360"), variant(post, "720x720"), post.previewUrl, post.largeUrl, post.downloadUrl)
+            size == "medium" -> listOf(variant(post, "720x720"), variant(post, "360x360"), post.largeUrl, post.downloadUrl)
             else -> listOf(post.largeUrl, post.downloadUrl, post.gridUrl)
         }.filterNotNull().distinct()
         if (urls.isEmpty()) error("No picture address for post ${post.id}")
@@ -188,6 +190,8 @@ object TaskerEngine {
         }
         throw last ?: IllegalStateException("download failed")
     }
+
+    private fun variant(p: Post, type: String) = p.media?.variants.orEmpty().firstOrNull { it.type == type }?.url
 
     private fun extOf(url: String) = url.substringBefore('?').substringAfterLast('.', "").lowercase().take(5)
 

@@ -106,7 +106,8 @@ private fun Editor(start: TaskerParams, save: (TaskerParams) -> Unit, cancel: ()
         }
 
         SectionHeader("Picture size")
-        Chips(listOf("preview" to "Small", "large" to "Large", "original" to "Original"), size) { size = it }
+        Text("Tiny 180 px, Small 360 px, Medium 720 px, Large about 850 px, Original = the full file.", Modifier.padding(horizontal = 24.dp), fontSize = 13.sp)
+        Chips(listOf("tiny" to "Tiny", "preview" to "Small", "medium" to "Medium", "large" to "Large", "original" to "Original"), size) { size = it }
 
         SectionHeader("File name")
         Field("Rename to (blank = original name)", name) { name = it }
