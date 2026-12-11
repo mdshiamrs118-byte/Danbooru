@@ -53,13 +53,7 @@ class TaskerEventEditActivity : ComponentActivity() {
                             Intent().putExtra(TaskerEditActivity.BUNDLE, b).putExtra(TaskerEditActivity.BLURB, blurb)
                                 .putExtra(
                                     TaskerParams.RELEVANT,
-                                    arrayOf(
-                                        "%dan_event\nEvent\nfavorite_added, download_start or download_finish",
-                                        "%dan_id\nPost ID\nID of the post", "%dan_tags\nTags\nTags of the post",
-                                        "%dan_artist\nArtist\nArtist", "%dan_character\nCharacter\nCharacters",
-                                        "%dan_rating\nRating\ng, s, q or e", "%dan_url\nPost link\nDanbooru page",
-                                        "%dan_file\nFile\nSaved file path, when known",
-                                    ),
+                                    EVENT_VARS.toTypedArray(),
                                 ),
                         )
                         finish()
@@ -81,10 +75,8 @@ class TaskerEventEditActivity : ComponentActivity() {
                         if (event == "download") {
                             SwitchRow("On finish", "On = when the download is finished. Off = as soon as you tap download.", onFinish) { onFinish = it }
                         }
-                        Text(
-                            "Sets %dan_event, %dan_id, %dan_tags, %dan_artist, %dan_character, %dan_rating, %dan_url and %dan_file.",
-                            Modifier.padding(horizontal = 24.dp, vertical = 12.dp), fontSize = 13.sp,
-                        )
+                        SectionHeader("Output variables")
+                        VariableList(EVENT_VARS)
                         Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             OutlinedButton(onClick = { setResult(Activity.RESULT_CANCELED); finish() }, Modifier.weight(1f)) { Text("Cancel") }
                             Button(onClick = { save() }, Modifier.weight(1f)) { Text("Save") }
@@ -95,3 +87,11 @@ class TaskerEventEditActivity : ComponentActivity() {
         }
     }
 }
+
+private val EVENT_VARS = listOf(
+    "%dan_event\nEvent\nfavorite_added, download_start or download_finish",
+    "%dan_id\nPost ID\nID of the post", "%dan_tags\nTags\nTags of the post",
+    "%dan_artist\nArtist\nArtist", "%dan_character\nCharacter\nCharacters",
+    "%dan_rating\nRating\ng, s, q or e", "%dan_url\nPost link\nDanbooru page",
+    "%dan_file\nFile\nSaved file path, when known",
+)

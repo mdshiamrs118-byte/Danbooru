@@ -21,7 +21,10 @@ import java.io.InputStream
 object TaskerEngine {
     class Result(val ok: Boolean, val vars: Map<String, String>)
 
-    private class Made(val post: Post, val path: String, val uri: String)
+    private class Made(val post: Post, val path: String, val uri: String) {
+        var w = 0
+        var h = 0
+    }
 
     private const val BUDGET_MS = 9_000L   // a broadcast must finish quickly or Android stops the app
 
@@ -154,7 +157,16 @@ object TaskerEngine {
                 total == 1 -> "$base.$ext"
                 else -> "$base($n).$ext"
             }
-            store(app, stage, finalName, video, post)
+            // the real size of the file, which depends on the picture size chosen
+            val dims = if (video) null else runCatching {
+                val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                android.graphics.BitmapFactory.decodeFile(stage.path, o)
+                o.outWidth to o.outHeight
+            }.getOrNull()
+            store(app, stage, finalName, video, post).also {
+                it.w = dims?.first?.takeIf { v -> v > 0 } ?: post.width
+                it.h = dims?.second?.takeIf { v -> v > 0 } ?: post.height
+            }
         } finally {
             stage.delete()
         }
@@ -243,8 +255,13 @@ object TaskerEngine {
         m["%dan_character"] = f.character.trim()
         m["%dan_rating"] = f.rating
         m["%dan_url"] = "https://danbooru.donmai.us/posts/${f.id}"
-        m["%dan_width"] = f.width.toString()
-        m["%dan_height"] = f.height.toString()
+        val first = list.first()
+        m["%dan_width"] = first.w.toString()
+        m["%dan_height"] = first.h.toString()
+        m["%dan_size"] = "${first.w}x${first.h}"
+        m["%dan_widths"] = list.joinToString(",") { it.w.toString() }
+        m["%dan_heights"] = list.joinToString(",") { it.h.toString() }
+        m["%dan_sizes"] = list.joinToString(",") { "${it.w}x${it.h}" }
         return Result(true, m)
     }
 }

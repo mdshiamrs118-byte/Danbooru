@@ -118,11 +118,9 @@ private fun Editor(start: TaskerParams, save: (TaskerParams) -> Unit, cancel: ()
         SwitchRow("Include videos", "Off = pictures only", videos) { videos = it }
         SwitchRow("Delete the previous pictures", "Removes what this plug-in pulled before, so they don't pile up", clean) { clean = it }
 
-        Text(
-            "Pictures are put in Pictures/DanbooruTasker. After the action, %dan_file (first path), %dan_files, %dan_file1 ... " +
-                "%dan_id, %dan_tags, %dan_artist, %dan_rating, %dan_url, %dan_count and %dan_error are filled in.",
-            Modifier.padding(horizontal = 24.dp, vertical = 12.dp), fontSize = 13.sp,
-        )
+        Text("Pictures are put in Pictures/DanbooruTasker.", Modifier.padding(horizontal = 24.dp, vertical = 12.dp), fontSize = 13.sp)
+        SectionHeader("Output variables")
+        VariableList(TaskerParams.VARIABLES)
         Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             OutlinedButton(onClick = cancel, Modifier.weight(1f)) { Text("Cancel") }
             Button(onClick = { save(now()) }, Modifier.weight(1f)) { Text("Save") }
@@ -143,4 +141,17 @@ private fun Field(label: String, value: String, modifier: Modifier = Modifier, s
         value, set, modifier.then(if (modifier == Modifier) Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 6.dp) else Modifier.padding(vertical = 6.dp)),
         label = { Text(label) }, singleLine = true,
     )
+}
+
+/** Every variable the action fills in, like Tasker's own "Output Variables" list. */
+@Composable
+internal fun VariableList(entries: List<String>) {
+    entries.forEachIndexed { i, e ->
+        val (name, label, desc) = e.split('\n').let { Triple(it[0], it.getOrElse(1) { "" }, it.getOrElse(2) { "" }) }
+        Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
+            Text(name, fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+            Text("${(i + 1).toString().padStart(2, '0')}. $label", fontSize = 14.sp)
+            Text(desc, fontSize = 13.sp, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic)
+        }
+    }
 }

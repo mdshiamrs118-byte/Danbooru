@@ -62,8 +62,12 @@ data class TaskerParams(
             "%dan_character\nCharacter\nCharacters of the first post",
             "%dan_rating\nRating\ng, s, q or e",
             "%dan_url\nPost link\nDanbooru page of the first post",
-            "%dan_width\nWidth\nWidth in pixels",
-            "%dan_height\nHeight\nHeight in pixels",
+            "%dan_width\nWidth\nWidth of the first picture, in pixels",
+            "%dan_height\nHeight\nHeight of the first picture, in pixels",
+            "%dan_size\nSize\nWidth x height of the first picture, like 850x1200",
+            "%dan_widths\nWidths\nWidth of every picture, separated by commas",
+            "%dan_heights\nHeights\nHeight of every picture, separated by commas",
+            "%dan_sizes\nSizes\nWidth x height of every picture, like 850x1200,900x900",
             "%dan_error\nError\nWhat went wrong, empty when fine",
         )
 
