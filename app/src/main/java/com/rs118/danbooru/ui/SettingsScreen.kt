@@ -90,7 +90,10 @@ fun SettingsScreen(history: HistoryStore, onBack: () -> Unit, onRecommendations:
                 "Lets Tasker pull pictures from the app (action Plugin > Danbooru picture). Off = every Tasker request is refused. Pictures go to Pictures/DanbooruTasker.",
                 AppSettings.tasker,
             ) { AppSettings.changeTasker(it) }
-            if (AppSettings.tasker) com.rs118.danbooru.tasker.OverlayPermissionRow()
+            if (AppSettings.tasker) {
+                com.rs118.danbooru.tasker.OverlayPermissionRow()
+                com.rs118.danbooru.tasker.BackgroundHelp()
+            }
 
             SectionHeader("Storage")
             StorageSection()

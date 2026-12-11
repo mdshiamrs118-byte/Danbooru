@@ -94,6 +94,7 @@ class TaskerOpenEditActivity : ComponentActivity() {
                             )
                         }
                         OverlayPermissionRow()
+                        BackgroundHelp()
                         OutlinedTextField(
                             id, { id = it },
                             Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp),
