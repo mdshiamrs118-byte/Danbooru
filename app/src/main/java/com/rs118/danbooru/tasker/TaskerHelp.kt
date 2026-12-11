@@ -6,7 +6,6 @@ import android.content.Intent
 import android.net.Uri
 import android.os.PowerManager
 import android.widget.Toast
-import androidx.core.content.IntentCompat
 import android.provider.Settings
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -31,7 +30,7 @@ fun BackgroundHelp() {
         )
         Link("1. No battery restrictions", "Lets Danbooru run when Tasker asks") { batteryExemption(ctx) }
         Link("2. Autostart", "Xiaomi / Oppo / Vivo / Huawei: turn Danbooru on in the autostart list") { autostart(ctx) }
-        Link("3. Ignore app hibernation", "Turns off \"Pause app activity if unused\" so the phone doesn't stop the app") { hibernation(ctx) }
+        Link("3. Ignore app hibernation", "Shows \"Let app always run in background?\"; tap Allow") { hibernation(ctx) }
         Link("4. App info", "Check Battery = No restrictions; lock the app in recents so swiping it away doesn't stop it") { appInfo(ctx) }
     }
 }
@@ -50,26 +49,29 @@ private fun appInfo(ctx: Context) {
     go(ctx, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}")))
 }
 
+/** The battery optimization list, where Danbooru can be set to "Not optimized". */
 private fun batteryExemption(ctx: Context) {
-    val pm = ctx.getSystemService(Context.POWER_SERVICE) as PowerManager
-    val done = pm.isIgnoringBatteryOptimizations(ctx.packageName)
-    // not allowed yet: the "Allow Danbooru to always run in the background?" popup; already allowed: the battery optimization list
-    if (!done && go(ctx, Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${ctx.packageName}")))) return
     if (!go(ctx, Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))) appInfo(ctx)
-    if (done) Toast.makeText(ctx, "Already allowed. Find Danbooru under \"Not optimized\" in the list.", Toast.LENGTH_LONG).show()
 }
 
-/** "Pause app activity if unused" (app hibernation): lets the phone reset permissions and stop an app that is not opened for months. */
+/** The "Let app always run in background?" popup, which keeps the phone from putting the app to sleep. */
 private fun hibernation(ctx: Context) {
-    val intent = runCatching { IntentCompat.createManageUnusedAppRestrictionsIntent(ctx, ctx.packageName) }.getOrNull()
-    if (intent != null && go(ctx, intent)) return
-    if (go(ctx, Intent(Intent.ACTION_AUTO_REVOKE_PERMISSIONS, Uri.parse("package:${ctx.packageName}")))) return
-    Toast.makeText(ctx, "Turn off \"Pause app activity if unused\" under Permissions in App info.", Toast.LENGTH_LONG).show()
-    appInfo(ctx)
+    val pm = ctx.getSystemService(Context.POWER_SERVICE) as PowerManager
+    if (pm.isIgnoringBatteryOptimizations(ctx.packageName)) {
+        Toast.makeText(ctx, "Already allowed to always run in the background.", Toast.LENGTH_LONG).show()
+        return
+    }
+    if (!go(ctx, Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${ctx.packageName}")))) {
+        go(ctx, Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+    }
 }
 
 private fun autostart(ctx: Context) {
     val screens = listOf(
+        // Tecno / Infinix / itel (HiOS): Phone Master
+        "com.transsion.phonemaster" to "com.cyin.himgr.autostart.AutoStartActivity",
+        "com.itel.autobootmanager" to "com.itel.autobootmanager.activity.AutoBootMgrActivity",
+        "com.transsion.autobootmanager" to "com.transsion.autobootmanager.activity.AutoBootMgrActivity",
         "com.miui.securitycenter" to "com.miui.permcenter.autostart.AutoStartManagementActivity",
         "com.coloros.safecenter" to "com.coloros.safecenter.permission.startup.StartupAppListActivity",
         "com.coloros.safecenter" to "com.coloros.safecenter.startupapp.StartupAppListActivity",
@@ -82,6 +84,12 @@ private fun autostart(ctx: Context) {
     )
     for ((pkg, cls) in screens) {
         if (go(ctx, Intent().setComponent(ComponentName(pkg, cls)))) return
+    }
+    // HiOS without a direct page: open Phone Master itself (App management > Autostart)
+    val master = ctx.packageManager.getLaunchIntentForPackage("com.transsion.phonemaster")
+    if (master != null && go(ctx, master)) {
+        Toast.makeText(ctx, "In Phone Master open Autostart (or App management) and turn Danbooru on.", Toast.LENGTH_LONG).show()
+        return
     }
     Toast.makeText(ctx, "This phone has no separate autostart list. Use option 1, 3 and 4.", Toast.LENGTH_LONG).show()
 }
