@@ -175,11 +175,20 @@ fun App() {
 
     // a post another app asked for: look it up and open it
     LaunchedEffect(Launch.request) {
-        val (id, _) = Launch.request ?: return@LaunchedEffect
-        Launch.request = null
+        val (id, _) = Launch.request ?: return@LaunchedEffect      // (the request is not cleared here: that would restart this block)
+        var failure: String? = null
         val post = nav.firstNotNullOfOrNull { (it as? Nav.Detail)?.at?.post?.takeIf { p -> p.id == id } }
-            ?: runCatching { DanbooruApi.posts("id:$id", 1, 1).firstOrNull() }.getOrNull()
-        if (post == null) { Library.toast("Post $id not found"); return@LaunchedEffect }
+            ?: try {
+                DanbooruApi.posts("id:$id", 1, 1).firstOrNull()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                failure = e.message; null
+            }
+        if (post == null) {
+            Library.toast(if (failure != null) "Couldn't open post $id: $failure" else "Post $id not found")
+            return@LaunchedEffect
+        }
         openPost(Open(post, listOf(post), {}))
     }
 

@@ -31,6 +31,36 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rs118.danbooru.AppSettings
 
+/** A hint with a button while "Display over other apps" is off, which Android needs to let Tasker open the app from the background. */
+@androidx.compose.runtime.Composable
+fun OverlayPermissionRow() {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var granted by remember { mutableStateOf(android.provider.Settings.canDrawOverlays(ctx)) }
+    val owner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(owner) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) granted = android.provider.Settings.canDrawOverlays(ctx)
+        }
+        owner.lifecycle.addObserver(obs)
+        onDispose { owner.lifecycle.removeObserver(obs) }
+    }
+    if (granted) return
+    Column(Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
+        Text(
+            "Android only lets Tasker open Danbooru when the app is closed if it may display over other apps. Without it, Open post can fail silently.",
+            fontSize = 13.sp, color = MaterialTheme.colorScheme.error,
+        )
+        OutlinedButton(onClick = {
+            runCatching {
+                ctx.startActivity(
+                    Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:${ctx.packageName}"))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                )
+            }
+        }) { Text("Allow display over other apps") }
+    }
+}
+
 /** The screen Tasker opens for the "Danbooru open post" action. */
 class TaskerOpenEditActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -63,6 +93,7 @@ class TaskerOpenEditActivity : ComponentActivity() {
                                 Modifier.padding(horizontal = 24.dp, vertical = 8.dp), fontSize = 13.sp, color = MaterialTheme.colorScheme.error,
                             )
                         }
+                        OverlayPermissionRow()
                         OutlinedTextField(
                             id, { id = it },
                             Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp),
