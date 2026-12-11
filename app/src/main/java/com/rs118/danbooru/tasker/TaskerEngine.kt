@@ -42,7 +42,8 @@ object TaskerEngine {
                     picked.mapIndexed { i, post ->
                         async(Dispatchers.IO) {
                             try {
-                                synchronized(made) { made.add(publish(app, post, p.size, p.name, i + 1, picked.size)) }
+                                val m = publish(app, post, p.size, p.name, i + 1, picked.size)
+                                synchronized(made) { made.add(m) }
                             } catch (e: kotlinx.coroutines.CancellationException) {
                                 throw e
                             } catch (e: Exception) {
