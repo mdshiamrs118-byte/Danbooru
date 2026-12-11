@@ -24,18 +24,15 @@ class TaskerFire : BroadcastReceiver() {
 
         if (completion != null) {
             if (ordered) resultCode = PENDING
-            CoroutineScope(Dispatchers.IO).launch {
-                val out = TaskerEngine.run(app, params, 40_000)
-                val vars = Bundle()
-                out.vars.forEach { (k, v) -> vars.putString(k, v) }
-                runCatching {
-                    app.sendBroadcast(
-                        Intent(completion)
-                            .putExtra(RESULT_CODE, if (out.ok) Activity.RESULT_OK else Activity.RESULT_FIRST_USER)
-                            .putExtra(VARIABLES, vars),
-                    )
-                }
-            }
+            // a service keeps the app alive until the pictures are ready
+            val started = runCatching {
+                app.startService(
+                    Intent(app, TaskerService::class.java)
+                        .putExtra(TaskerEditActivity.BUNDLE, intent.getBundleExtra(TaskerEditActivity.BUNDLE))
+                        .putExtra(COMPLETION, completion),
+                )
+            }.isSuccess
+            if (!started) CoroutineScope(Dispatchers.IO).launch { complete(app, completion, TaskerEngine.run(app, params, 40_000)) }
             return
         }
 
@@ -58,5 +55,18 @@ class TaskerFire : BroadcastReceiver() {
         const val RESULT_CODE = "net.dinglisch.android.tasker.extras.RESULT_CODE"
         const val VARIABLES = "net.dinglisch.android.tasker.extras.VARIABLES"
         const val PENDING = Activity.RESULT_FIRST_USER + 1
+
+        /** Sends the variables back to the Tasker action that is waiting. */
+        fun complete(app: Context, completion: Intent, out: TaskerEngine.Result) {
+            val vars = Bundle()
+            out.vars.forEach { (k, v) -> vars.putString(k, v) }
+            runCatching {
+                app.sendBroadcast(
+                    Intent(completion)
+                        .putExtra(RESULT_CODE, if (out.ok) Activity.RESULT_OK else Activity.RESULT_FIRST_USER)
+                        .putExtra(VARIABLES, vars),
+                )
+            }
+        }
     }
 }

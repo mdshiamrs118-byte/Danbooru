@@ -103,7 +103,7 @@ object TaskerEngine {
             var page = start / lim + 1
             var skip = start % lim
             while (out.size < count && page <= 20) {
-                val got = DanbooruApi.posts(query, page, lim)
+                val got = retry { DanbooruApi.posts(query, page, lim) }
                 if (got.isEmpty()) break
                 out.addAll(got.drop(skip)); skip = 0; page++
             }
@@ -141,55 +141,100 @@ object TaskerEngine {
 
     private suspend fun publish(app: Context, post: Post, size: String, rename: String, n: Int, total: Int): Made = withContext(Dispatchers.IO) {
         val video = post.isVideo
-        // the wanted address first; the others are tried if it can't be downloaded
+        val orig = post.downloadUrl
+        val large = post.largeUrl
+        val v720 = variant(post, "720x720"); val v360 = variant(post, "360x360"); val v180 = variant(post, "180x180")
+        // the wanted address first, then bigger ones (they are scaled down to the wanted size), then smaller ones
         val urls = when {
-            video || size == "original" -> listOf(post.downloadUrl, post.largeUrl, post.gridUrl)
-            size == "tiny" -> listOf(variant(post, "180x180"), post.previewUrl, variant(post, "360x360"), post.largeUrl, post.downloadUrl)
-            size == "preview" -> listOf(variant(post, "360x360"), variant(post, "720x720"), post.previewUrl, post.largeUrl, post.downloadUrl)
-            size == "medium" -> listOf(variant(post, "720x720"), variant(post, "360x360"), post.largeUrl, post.downloadUrl)
-            else -> listOf(post.largeUrl, post.downloadUrl, post.gridUrl)
+            video -> listOf(orig)
+            size == "original" -> listOf(orig, large, v720, v360, v180)
+            size == "tiny" -> listOf(v180, post.previewUrl, v360, v720, large, orig)
+            size == "preview" -> listOf(v360, v720, large, orig, v180, post.previewUrl)
+            size == "medium" -> listOf(v720, large, orig, v360, v180, post.previewUrl)
+            else -> listOf(large, orig, v720, v360, v180)
         }.filterNotNull().distinct()
         if (urls.isEmpty()) error("No picture address for post ${post.id}")
         var last: Exception? = null
         for (url in urls) {
-            val ext = if (video && url == post.downloadUrl) post.downloadExt else extOf(url).ifBlank { post.downloadExt }
-            val stage = File(app.cacheDir, "tasker-${post.id}.$ext")
-            try {
-                val local = if (post.id > 0) Library.local(post.id) else null
-                if (local != null && url == post.downloadUrl) {
-                    val ins: InputStream? = when (local) {
-                        is File -> local.inputStream()
-                        is Uri -> app.contentResolver.openInputStream(local)
-                        else -> null
+            repeat(2) { attempt ->
+                val ext = if (video) post.downloadExt else extOf(url).ifBlank { post.downloadExt }
+                val stage = File(app.cacheDir, "tasker-${post.id}.$ext")
+                var fitted: File? = null
+                try {
+                    val local = if (post.id > 0) Library.local(post.id) else null
+                    if (local != null && url == orig) {
+                        val ins: InputStream? = when (local) {
+                            is File -> local.inputStream()
+                            is Uri -> app.contentResolver.openInputStream(local)
+                            else -> null
+                        }
+                        if (ins != null) ins.use { i -> stage.outputStream().use { o -> i.copyTo(o) } } else DanbooruApi.download(url, stage)
+                    } else DanbooruApi.download(url, stage)
+                    if (stage.length() == 0L) error("empty file")
+                    // a bigger picture than wanted (used when the wanted one failed) is scaled to the wanted size
+                    val (file, outExt) = if (video) stage to ext else fit(stage, ext, size).also { if (it.first != stage) fitted = it.first }
+                    val base = rename.replace(Regex("[\\\\/:*?\"<>|]"), "").trim().removeSuffix(".$outExt")
+                    val finalName = when {
+                        base.isBlank() -> (url.substringBefore('?').substringAfterLast('/').ifBlank { "post-${post.id}.$outExt" })
+                            .let { if (outExt != ext) it.substringBeforeLast('.') + "." + outExt else it }
+                        total == 1 -> "$base.$outExt"
+                        else -> "$base($n).$outExt"
                     }
-                    if (ins != null) ins.use { i -> stage.outputStream().use { o -> i.copyTo(o) } } else DanbooruApi.download(url, stage)
-                } else DanbooruApi.download(url, stage)
-                if (stage.length() == 0L) error("empty file")
-                val base = rename.replace(Regex("[\\\\/:*?\"<>|]"), "").trim().removeSuffix(".$ext")
-                val finalName = when {
-                    base.isBlank() -> url.substringBefore('?').substringAfterLast('/').ifBlank { "post-${post.id}.$ext" }
-                    total == 1 -> "$base.$ext"
-                    else -> "$base($n).$ext"
+                    val dims = if (video) null else runCatching {
+                        val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                        android.graphics.BitmapFactory.decodeFile(file.path, o)
+                        o.outWidth to o.outHeight
+                    }.getOrNull()
+                    return@withContext store(app, file, finalName, video, post).also {
+                        it.w = dims?.first?.takeIf { v -> v > 0 } ?: post.width
+                        it.h = dims?.second?.takeIf { v -> v > 0 } ?: post.height
+                    }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    last = e
+                } finally {
+                    stage.delete()
+                    fitted?.delete()
                 }
-                // the real size of the file, which depends on the picture size chosen
-                val dims = if (video) null else runCatching {
-                    val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                    android.graphics.BitmapFactory.decodeFile(stage.path, o)
-                    o.outWidth to o.outHeight
-                }.getOrNull()
-                return@withContext store(app, stage, finalName, video, post).also {
-                    it.w = dims?.first?.takeIf { v -> v > 0 } ?: post.width
-                    it.h = dims?.second?.takeIf { v -> v > 0 } ?: post.height
-                }
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                last = e
-            } finally {
-                stage.delete()
+                if (attempt == 0) kotlinx.coroutines.delay(400)
             }
         }
         throw last ?: IllegalStateException("download failed")
+    }
+
+    /** Scales a picture that is bigger than the chosen size down to it. Pictures that already fit, animations and unusual types are left alone. */
+    private fun fit(file: File, ext: String, size: String): Pair<File, String> {
+        if (size == "original" || ext in setOf("gif", "avif", "mp4", "webm")) return file to ext
+        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        android.graphics.BitmapFactory.decodeFile(file.path, bounds)
+        val w = bounds.outWidth; val h = bounds.outHeight
+        if (w <= 0 || h <= 0) return file to ext
+        val box = when (size) { "tiny" -> 180; "preview" -> 360; "medium" -> 720; else -> 0 }
+        val scale = if (box > 0) box.toFloat() / maxOf(w, h) else if (w > 850) 850f / w else 1f
+        if (scale >= 0.97f) return file to ext
+        var sample = 1
+        while (scale * sample * 2 <= 1f) sample *= 2      // decode smaller first, to save memory
+        val opts = android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }
+        val bmp = android.graphics.BitmapFactory.decodeFile(file.path, opts) ?: return file to ext
+        val nw = (w * scale).toInt().coerceAtLeast(1)
+        val nh = (h * scale).toInt().coerceAtLeast(1)
+        val scaled = android.graphics.Bitmap.createScaledBitmap(bmp, nw, nh, true)
+        val png = ext == "png"
+        val out = File(file.parentFile, file.nameWithoutExtension + "-fit." + if (png) "png" else "jpg")
+        out.outputStream().use { scaled.compress(if (png) android.graphics.Bitmap.CompressFormat.PNG else android.graphics.Bitmap.CompressFormat.JPEG, 92, it) }
+        if (scaled !== bmp) scaled.recycle()
+        bmp.recycle()
+        return out to (if (png) "png" else "jpg")
+    }
+
+    private suspend fun <T> retry(block: suspend () -> T): T {
+        var last: Exception? = null
+        repeat(3) { i ->
+            try { return block() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { last = e }
+            if (i < 2) kotlinx.coroutines.delay(500)
+        }
+        throw last!!
     }
 
     private fun variant(p: Post, type: String) = p.media?.variants.orEmpty().firstOrNull { it.type == type }?.url

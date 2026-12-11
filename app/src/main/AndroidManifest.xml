@@ -53,6 +53,7 @@
                 <action android:name="com.twofortyfouram.locale.intent.action.QUERY_CONDITION" />
             </intent-filter>
         </receiver>
+        <service android:name=".tasker.TaskerService" android:exported="false" />
         <receiver android:name=".tasker.TaskerFire" android:exported="true">
             <intent-filter>
                 <action android:name="com.twofortyfouram.locale.intent.action.FIRE_SETTING" />
