@@ -71,7 +71,7 @@ class TaskerOpenEditActivity : ComponentActivity() {
                         )
                         Text(
                             "Opens that post in the app. A post link like https://danbooru.donmai.us/posts/123 works too. " +
-                                "You can use %dan_id from the other action. If nothing opens, give Danbooru the \\"Display over other apps\\" permission in Android settings.",
+                                "You can use %dan_id from the other action. If nothing opens, give Danbooru the Display over other apps permission in Android settings.",
                             Modifier.padding(horizontal = 24.dp), fontSize = 13.sp,
                         )
                         Row(Modifier.fillMaxWidth().padding(24.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
