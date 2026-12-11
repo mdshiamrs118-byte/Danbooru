@@ -5,6 +5,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import com.rs118.danbooru.AppSettings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -16,7 +17,9 @@ import kotlinx.coroutines.launch
 class TaskerFire : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != "com.twofortyfouram.locale.intent.action.FIRE_SETTING") return
-        val params = TaskerParams.from(intent.getBundleExtra(TaskerEditActivity.BUNDLE))
+        val cfg = intent.getBundleExtra(TaskerEditActivity.BUNDLE)
+        if (cfg?.containsKey("open_id") == true) { openPost(context.applicationContext, cfg.getString("open_id").orEmpty()); return }
+        val params = TaskerParams.from(cfg)
         @Suppress("DEPRECATION")
         val completion = intent.getParcelableExtra<Intent>(COMPLETION)
         val app = context.applicationContext
@@ -47,6 +50,30 @@ class TaskerFire : BroadcastReceiver() {
                 pending.setResultExtras(Bundle().apply { putBundle(VARIABLES, vars) })
             }
             runCatching { pending.finish() }
+        }
+    }
+
+    /** The "open post" action: shows the post in the app. */
+    private fun openPost(app: Context, text: String) {
+        AppSettings.init(app)
+        val id = Regex("""posts/(\d+)""").find(text)?.groupValues?.get(1)?.toLongOrNull()
+            ?: text.trim().toLongOrNull()
+        val error = when {
+            !AppSettings.tasker -> "Tasker plug-in is off. Turn it on in Danbooru > Settings."
+            id == null || id <= 0 -> "Not a post ID: $text"
+            else -> runCatching {
+                app.startActivity(
+                    Intent(app, com.rs118.danbooru.MainActivity::class.java)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                        .putExtra("open_post", id),
+                )
+            }.exceptionOrNull()?.let { "Could not open the app: ${it.message}" }
+        }
+        if (isOrderedBroadcast) {
+            resultCode = if (error == null) Activity.RESULT_OK else Activity.RESULT_FIRST_USER
+            if (error != null) setResultExtras(Bundle().apply {
+                putBundle(VARIABLES, Bundle().apply { putString("%errmsg", error); putString("%dan_error", error) })
+            })
         }
     }
 

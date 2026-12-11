@@ -15,6 +15,7 @@ import com.rs118.danbooru.ui.DownloadsScreen
 import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import android.graphics.Color as AColor
 import android.os.Bundle
+import android.content.Intent
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -65,7 +66,27 @@ import com.rs118.danbooru.ui.SettingsScreen
 import com.rs118.danbooru.ui.SlideshowScreen
 import com.rs118.danbooru.ui.TagsScreen
 
+/** A post another app (Tasker) asked to open. [seq] changes every time so the same post can be asked for twice. */
+object Launch {
+    var request by mutableStateOf<Pair<Long, Int>?>(null)
+    private var seq = 0
+    fun open(id: Long) { if (id > 0) request = id to ++seq }
+}
+
 class MainActivity : ComponentActivity() {
+    private fun handle(i: Intent?) {
+        val id = i?.getLongExtra("open_post", 0L) ?: 0L
+        i?.removeExtra("open_post")
+        // only while the Tasker plug-in is switched on in Settings
+        if (id > 0 && AppSettings.tasker) Launch.open(id)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handle(intent)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         AppSettings.init(this)
@@ -77,6 +98,7 @@ class MainActivity : ComponentActivity() {
         Favorites.init(this)
         val light = SystemBarStyle.light(AColor.TRANSPARENT, AColor.TRANSPARENT)
         enableEdgeToEdge(statusBarStyle = light, navigationBarStyle = light)
+        if (savedInstanceState == null) handle(intent)
         setContent { PinTheme { App() } }
     }
 }
@@ -149,6 +171,16 @@ fun App() {
     DisposableEffect(Unit) {
         GalleryPermission.ask = { storageQuestion.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE) }
         onDispose { GalleryPermission.ask = null }
+    }
+
+    // a post another app asked for: look it up and open it
+    LaunchedEffect(Launch.request) {
+        val (id, _) = Launch.request ?: return@LaunchedEffect
+        Launch.request = null
+        val post = nav.firstNotNullOfOrNull { (it as? Nav.Detail)?.at?.post?.takeIf { p -> p.id == id } }
+            ?: runCatching { DanbooruApi.posts("id:$id", 1, 1).firstOrNull() }.getOrNull()
+        if (post == null) { Library.toast("Post $id not found"); return@LaunchedEffect }
+        openPost(Open(post, listOf(post), {}))
     }
 
     val noDetail = nav.none { it is Nav.Detail }
