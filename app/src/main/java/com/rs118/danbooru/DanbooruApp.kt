@@ -16,6 +16,7 @@ class DanbooruApp : Application(), ImageLoaderFactory {
      */
     override fun onCreate() {
         super.onCreate()
+        com.rs118.danbooru.tasker.TaskerEvents.app = this
         listOfNotNull(cacheDir, externalCacheDir).forEach { dir ->
             runCatching { dir.listFiles().orEmpty().forEach { it.deleteRecursively() } }
         }

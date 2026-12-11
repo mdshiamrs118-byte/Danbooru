@@ -177,7 +177,7 @@ object Favorites {
         if (!Session.loggedIn) return
         if (owner != Session.userId) { owner = Session.userId; all.clear(); syncedAt = 0 }
         all.removeAll { it.id == post.id }
-        if (on) all.add(0, post)
+        if (on) { all.add(0, post); com.rs118.danbooru.tasker.TaskerEvents.fire("favorite", "added", post) }
         while (all.size > MAX) all.removeAt(all.lastIndex)
         save()
     }

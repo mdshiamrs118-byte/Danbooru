@@ -35,9 +35,9 @@ object TaskerEngine {
                 if (p.clean) cleanOld(app)
                 picked = pickPosts(app, p)
                 coroutineScope {
-                    picked.map { post ->
+                    picked.mapIndexed { i, post ->
                         async(Dispatchers.IO) {
-                            runCatching { publish(app, post, p.size) }.getOrNull()?.let { synchronized(made) { made.add(it) } }
+                            runCatching { publish(app, post, p.size, p.name, i + 1, picked.size) }.getOrNull()?.let { synchronized(made) { made.add(it) } }
                         }
                     }.awaitAll()
                 }
@@ -128,7 +128,7 @@ object TaskerEngine {
 
     // ---- saving the pictures --------------------------------------------
 
-    private suspend fun publish(app: Context, post: Post, size: String): Made = withContext(Dispatchers.IO) {
+    private suspend fun publish(app: Context, post: Post, size: String, rename: String, n: Int, total: Int): Made = withContext(Dispatchers.IO) {
         val video = post.isVideo
         val url = when {
             video -> post.downloadUrl
@@ -148,7 +148,13 @@ object TaskerEngine {
                 }
                 if (ins != null) ins.use { i -> stage.outputStream().use { o -> i.copyTo(o) } } else DanbooruApi.download(url, stage)
             } else DanbooruApi.download(url, stage)
-            store(app, stage, "tasker-${post.id}.$ext", video, post)
+            val base = rename.replace(Regex("[\\\\/:*?\"<>|]"), "").trim().removeSuffix(".$ext")
+            val finalName = when {
+                base.isBlank() -> url.substringBefore('?').substringAfterLast('/').ifBlank { "post-${post.id}.$ext" }
+                total == 1 -> "$base.$ext"
+                else -> "$base($n).$ext"
+            }
+            store(app, stage, finalName, video, post)
         } finally {
             stage.delete()
         }

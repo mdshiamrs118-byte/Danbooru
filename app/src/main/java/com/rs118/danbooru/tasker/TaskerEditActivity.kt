@@ -70,7 +70,8 @@ private fun Editor(start: TaskerParams, save: (TaskerParams) -> Unit, cancel: ()
     var size by remember { mutableStateOf(start.size) }
     var videos by remember { mutableStateOf(start.videos) }
     var clean by remember { mutableStateOf(start.clean) }
-    fun now() = TaskerParams(source, tags, pick, from, to, count, size, videos, clean)
+    var name by remember { mutableStateOf(start.name) }
+    fun now() = TaskerParams(source, tags, pick, from, to, count, size, videos, clean, name)
     BackHandler { save(now()) }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 16.dp)) {
@@ -104,6 +105,13 @@ private fun Editor(start: TaskerParams, save: (TaskerParams) -> Unit, cancel: ()
 
         SectionHeader("Picture size")
         Chips(listOf("preview" to "Small", "large" to "Large", "original" to "Original"), size) { size = it }
+
+        SectionHeader("File name")
+        Field("Rename to (blank = original name)", name) { name = it }
+        Text(
+            "One picture becomes name.jpg; several become name(1).jpg, name(2).jpg ... The file type is added for you.",
+            Modifier.padding(horizontal = 24.dp), fontSize = 13.sp,
+        )
 
         SwitchRow("Include videos", "Off = pictures only", videos) { videos = it }
         SwitchRow("Delete the previous pictures", "Removes what this plug-in pulled before, so they don't pile up", clean) { clean = it }

@@ -244,8 +244,14 @@ object Library {
     }
 
     // the post's file size only describes the original file
-    private fun enqueue(p: Post, finished: (Boolean) -> Unit) =
-        Downloads.add(p, if (p.fileUrl != null) p.fileSize else 0, finished)
+    private fun enqueue(p: Post, finished: (Boolean) -> Unit): Boolean {
+        val added = Downloads.add(p, if (p.fileUrl != null) p.fileSize else 0) { ok ->
+            if (ok) com.rs118.danbooru.tasker.TaskerEvents.fire("download", "finish", p)
+            finished(ok)
+        }
+        if (added) com.rs118.danbooru.tasker.TaskerEvents.fire("download", "start", p)
+        return added
+    }
 
     private fun url(p: Post) = p.downloadUrl
 

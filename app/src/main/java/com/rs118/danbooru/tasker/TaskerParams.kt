@@ -13,14 +13,15 @@ data class TaskerParams(
     val size: String = "large",       // original | large | preview
     val videos: Boolean = false,
     val clean: Boolean = true,        // delete the pictures an earlier run made
+    val name: String = "",            // new file name; blank keeps the original name
 ) {
     fun toBundle() = Bundle().apply {
         putInt(V, 1)
         putString("source", source); putString("tags", tags); putString("pick", pick)
         putString("from", from); putString("to", to); putString("count", count); putString("size", size)
-        putString("videos", videos.toString()); putString("clean", clean.toString())
+        putString("videos", videos.toString()); putString("clean", clean.toString()); putString("name", name)
         // Tasker replaces %variables inside these fields before it fires the action
-        putString(REPLACE, "tags,from,to,count")
+        putString(REPLACE, "tags,from,to,count,name")
         putStringArray(RELEVANT, VARIABLES.toTypedArray())
     }
 
@@ -72,7 +73,7 @@ data class TaskerParams(
             fun s(k: String, d: String) = b.getString(k) ?: d
             return TaskerParams(
                 s("source", "tags"), s("tags", ""), s("pick", "random"), s("from", "1"), s("to", "1"),
-                s("count", "1"), s("size", "large"), s("videos", "false") == "true", s("clean", "true") == "true",
+                s("count", "1"), s("size", "large"), s("videos", "false") == "true", s("clean", "true") == "true", s("name", ""),
             )
         }
     }
