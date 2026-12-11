@@ -13,6 +13,8 @@ object AppSettings {
 
     var columns by mutableIntStateOf(2)          // grid columns (1-4)
         private set
+    var tasker by mutableStateOf(false)          // lets Tasker pull pictures through the plug-in
+        private set
     var previewQuality by mutableIntStateOf(2)   // grid picture size: 0 low, 1 medium, 2 high, 3 highest
         private set
     var endless by mutableStateOf(true)          // endless scrolling on the home feed
@@ -47,6 +49,7 @@ object AppSettings {
         if (::prefs.isInitialized) return
         prefs = ctx.applicationContext.getSharedPreferences("danbooru", Context.MODE_PRIVATE)
         columns = prefs.getInt("columns", 2).coerceIn(1, 4)
+        tasker = prefs.getBoolean("tasker", false)
         previewQuality = prefs.getInt("preview_quality", 2).coerceIn(0, 3)
         endless = prefs.getBoolean("endless", true)
         ratings = prefs.getString("ratings", "gsqe").orEmpty().ifEmpty { "gsqe" }
@@ -66,6 +69,7 @@ object AppSettings {
 
     fun allows(rating: String) = rating in ratings
 
+    fun changeTasker(v: Boolean) { tasker = v; prefs.edit().putBoolean("tasker", v).apply() }
     fun changePreviewQuality(v: Int) { previewQuality = v; prefs.edit().putInt("preview_quality", v).apply() }
     fun changeColumns(v: Int) { columns = v; prefs.edit().putInt("columns", v).apply() }
     fun changeMaxDownloads(v: Int) { maxDownloads = v.coerceIn(1, 6); prefs.edit().putInt("max_downloads", maxDownloads).apply() }

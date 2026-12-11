@@ -84,6 +84,13 @@ fun SettingsScreen(history: HistoryStore, onBack: () -> Unit, onRecommendations:
             }
             DownloadLimit()
 
+            SectionHeader("Automation")
+            SwitchRow(
+                "Tasker plug-in",
+                "Lets Tasker pull pictures from the app (action Plugin > Danbooru picture). Off = every Tasker request is refused. Pictures go to Pictures/DanbooruTasker.",
+                AppSettings.tasker,
+            ) { AppSettings.changeTasker(it) }
+
             SectionHeader("Storage")
             StorageSection()
 
