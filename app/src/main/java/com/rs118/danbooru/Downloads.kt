@@ -4,6 +4,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import android.content.Context
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -16,6 +20,8 @@ import kotlinx.coroutines.launch
 object Downloads {
     class Task(val post: Post, knownSize: Long, internal val finished: (Boolean) -> Unit) {
         var running by mutableStateOf(false)
+        internal var job: Job? = null
+        internal var cancelled = false
         var done by mutableStateOf(0L)          // bytes received
         var total by mutableStateOf(knownSize)  // 0 = unknown
         var speed by mutableStateOf(0L)         // bytes per second
@@ -26,7 +32,41 @@ object Downloads {
             get() = if (running && total > 0 && done > 0) (done.toFloat() / total).coerceIn(0f, 1f) else -1f
     }
 
+    /** A download that did not finish; stays here until retried or dismissed. */
+    class Failed(val post: Post)
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val json = Json { ignoreUnknownKeys = true; coerceInputValues = true }
+    private var file: File? = null
+    val failed = mutableStateListOf<Failed>()
+    /** True while a cancelled download reports back, so callers don't show "failed". */
+    @Volatile var quiet = false
+        private set
+    /** Set by [Library]: queues a post again. */
+    var retryHandler: (Post) -> Unit = {}
+
+    /** Posts that were still waiting when the app was last closed. */
+    fun init(ctx: Context): List<Post> {
+        file = File(ctx.applicationContext.filesDir, "download_queue.json")
+        return runCatching { json.decodeFromString(ListSerializer(Post.serializer()), file!!.readText()) }.getOrDefault(emptyList())
+    }
+
+    private fun persist() {
+        val f = file ?: return
+        runCatching { f.writeText(json.encodeToString(ListSerializer(Post.serializer()), tasks.map { it.post })) }
+    }
+
+    fun cancel(t: Task) {
+        t.cancelled = true
+        if (t.running) t.job?.cancel()
+        else if (tasks.remove(t)) { quiet = true; try { t.finished(false) } finally { quiet = false }; persist() }
+    }
+
+    fun cancelAll() = tasks.toList().forEach(::cancel)
+
+    fun retry(f: Failed) { failed.remove(f); retryHandler(f.post) }
+    fun retryAll() = failed.toList().forEach(::retry)
+    fun dismiss(f: Failed) { failed.remove(f) }
     private var meter: Job? = null
 
     /** Running and waiting downloads, in the order they were asked for. */
@@ -40,7 +80,9 @@ object Downloads {
     /** Queues [post]. False when it is already in the queue. */
     fun add(post: Post, knownSize: Long, finished: (Boolean) -> Unit): Boolean {
         if (task(post.id) != null) return false
+        failed.removeAll { it.post.id == post.id }
         tasks.add(Task(post, knownSize, finished))
+        persist()
         pump()
         return true
     }
@@ -56,7 +98,7 @@ object Downloads {
     private fun start(t: Task) {
         t.running = true
         measureSpeed()
-        scope.launch {
+        t.job = scope.launch {
             var ok = false
             try {
                 ok = worker(t.post) { done, total ->
@@ -65,7 +107,10 @@ object Downloads {
                 }
             } finally {
                 tasks.remove(t)
-                t.finished(ok)
+                if (!ok && !t.cancelled) failed.add(Failed(t.post))
+                persist()
+                quiet = t.cancelled
+                try { t.finished(ok) } finally { quiet = false }
                 pump()
             }
         }

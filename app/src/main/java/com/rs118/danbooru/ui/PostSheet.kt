@@ -44,7 +44,10 @@ import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Folder
+import com.rs118.danbooru.Collections
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.LocalOffer
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.OpenInBrowser
@@ -99,6 +102,7 @@ fun PostSheet(
     val ctx = LocalContext.current
     var tagsOpen by remember { mutableStateOf(false) }   // main Tags folder: collapsed by default
     var infoOpen by remember { mutableStateOf(false) }
+    var talkOpen by remember { mutableStateOf(false) }
     val groups = remember(post.id) {
         listOf(
             TagGroup("Artist", post.artist.tagList(), categoryColor(1), true, 1),
@@ -156,6 +160,7 @@ fun PostSheet(
                 if (Interests.boostedTags(post.id) != null) Interests.undoSeeMore(post.id)
                 else if (Interests.seeMore(post).isEmpty()) Library.toast("Nothing to learn from this post")
             }
+            SheetRow(Icons.Outlined.Folder, "Add to collection") { Collections.pickFor = listOf(post); onDismiss() }
             SheetRow(Icons.Outlined.Share, "Share") { Actions.share(ctx, post); onDismiss() }
             if (Library.posts.any { it.id == post.id }) {
                 if (Library.isInGallery(post.id)) {
@@ -177,6 +182,8 @@ fun PostSheet(
                 }
             }
 
+            FolderRow(Icons.Outlined.ChatBubbleOutline, "Comments and notes", talkOpen) { talkOpen = !talkOpen }
+            if (talkOpen) CommentsSection(post.id)
             FolderRow(Icons.Outlined.Info, "Info", infoOpen) { infoOpen = !infoOpen }
             if (infoOpen) {
                 Column(Modifier.padding(horizontal = 24.dp, vertical = 4.dp)) {
@@ -311,6 +318,41 @@ private fun TagSection(g: TagGroup, onTag: (String) -> Unit) {
                     }
                 }
             }
+        }
+    }
+}
+
+private fun dtext(s: String): String = s
+    .replace(Regex("\\[quote\\]", RegexOption.IGNORE_CASE), "> ")
+    .replace(Regex("\\[/?[a-z]+(=[^\\]]*)?\\]", RegexOption.IGNORE_CASE), "")
+    .replace(Regex("\"([^\"]+)\":\\[?(https?://[^\\s\\]]+)\\]?"), "$1")
+    .replace(Regex("<[^>]+>"), "")
+    .trim()
+
+/** Loads and lists the comments and the translation notes of a post. */
+@Composable
+private fun CommentsSection(id: Long) {
+    var comments by remember(id) { mutableStateOf<List<DanbooruApi.Comment>?>(null) }
+    var notes by remember(id) { mutableStateOf<List<DanbooruApi.Note>>(emptyList()) }
+    var failed by remember(id) { mutableStateOf(false) }
+    LaunchedEffect(id) {
+        runCatching { comments = DanbooruApi.comments(id) }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; failed = true }
+        runCatching { notes = DanbooruApi.notes(id) }
+    }
+    Column(Modifier.padding(horizontal = 24.dp, vertical = 4.dp)) {
+        val c = comments
+        if (c == null && !failed) Text("Loading…", color = Muted, fontSize = 14.sp)
+        if (failed) Text("Couldn't load comments. Check your connection.", color = Muted, fontSize = 14.sp)
+        if (c != null && c.isEmpty()) Text("No comments.", color = Muted, fontSize = 14.sp)
+        c?.forEach {
+            Column(Modifier.padding(vertical = 6.dp)) {
+                Text("${it.author} · ${it.date} · score ${it.score}", fontSize = 12.sp, color = Muted)
+                Text(dtext(it.body), fontSize = 15.sp)
+            }
+        }
+        if (notes.isNotEmpty()) {
+            Text("Notes on the image", Modifier.padding(top = 10.dp, bottom = 2.dp), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Muted)
+            notes.forEach { Text("• " + dtext(it.body), Modifier.padding(vertical = 2.dp), fontSize = 15.sp) }
         }
     }
 }

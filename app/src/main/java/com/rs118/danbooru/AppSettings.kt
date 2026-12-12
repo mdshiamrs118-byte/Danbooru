@@ -13,6 +13,9 @@ object AppSettings {
 
     var columns by mutableIntStateOf(2)          // grid columns (1-4)
         private set
+    /** Icons of the hold menu on an image, in order (keys of [com.rs118.danbooru.ui.RadialAction]). */
+    var radialActions by mutableStateOf("slideshow,favorite,seemore,share,download,copylink,browser")
+        private set
     var tasker by mutableStateOf(false)          // lets Tasker pull pictures through the plug-in
         private set
     var previewQuality by mutableIntStateOf(2)   // grid picture size: 0 low, 1 medium, 2 high, 3 highest
@@ -50,6 +53,7 @@ object AppSettings {
         prefs = ctx.applicationContext.getSharedPreferences("danbooru", Context.MODE_PRIVATE)
         columns = prefs.getInt("columns", 2).coerceIn(1, 4)
         tasker = prefs.getBoolean("tasker", false)
+        radialActions = prefs.getString("radial_actions", null)?.takeIf { it.isNotBlank() } ?: radialActions
         previewQuality = prefs.getInt("preview_quality", 2).coerceIn(0, 3)
         endless = prefs.getBoolean("endless", true)
         ratings = prefs.getString("ratings", "gsqe").orEmpty().ifEmpty { "gsqe" }
@@ -69,6 +73,10 @@ object AppSettings {
 
     fun allows(rating: String) = rating in ratings
 
+    fun changeRadialActions(keys: List<String>) {
+        radialActions = keys.joinToString(",")
+        prefs.edit().putString("radial_actions", radialActions).apply()
+    }
     fun changeTasker(v: Boolean) { tasker = v; prefs.edit().putBoolean("tasker", v).apply() }
     fun changePreviewQuality(v: Int) { previewQuality = v; prefs.edit().putInt("preview_quality", v).apply() }
     fun changeColumns(v: Int) { columns = v; prefs.edit().putInt("columns", v).apply() }

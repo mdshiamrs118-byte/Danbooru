@@ -47,7 +47,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -56,6 +55,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.VectorConverter
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -64,6 +64,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
@@ -220,26 +222,59 @@ fun DetailScreen(
     }
 }
 
+/** Full screen picture: pinch to zoom around your fingers, drag to move, double-tap to zoom in on that spot or back out. */
 @Composable
 private fun ZoomViewer(post: Post, onClose: () -> Unit) {
-    var scale by remember { mutableFloatStateOf(1f) }
-    var off by remember { mutableStateOf(Offset.Zero) }
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
+    val scope = rememberCoroutineScope()
+    val scale = remember { Animatable(1f) }
+    val off = remember { Animatable(Offset.Zero, Offset.VectorConverter) }
+    var box by remember { mutableStateOf(IntSize.Zero) }
+
+    // keeps the picture from being dragged out of the screen
+    fun clamp(o: Offset, s: Float): Offset {
+        val mx = box.width * (s - 1f) / 2f
+        val my = box.height * (s - 1f) / 2f
+        return Offset(o.x.coerceIn(-mx, mx), o.y.coerceIn(-my, my))
+    }
+
+    Box(Modifier.fillMaxSize().background(Color.Black).onSizeChanged { box = it }) {
         AsyncImage(
             model = ImageRequest.Builder(LocalContext.current).data(Library.local(post.id) ?: post.fileUrl ?: post.detailUrl).size(2400).build(),
             contentDescription = null,
             contentScale = ContentScale.Fit,
             modifier = Modifier.fillMaxSize()
-                .pointerInput(Unit) { detectTapGestures(onDoubleTap = { scale = 1f; off = Offset.Zero }) }
                 .pointerInput(Unit) {
-                    detectTransformGestures { _, pan, zoomChange, _ ->
-                        scale = (scale * zoomChange).coerceIn(1f, 6f)
-                        off = if (scale > 1f) off + pan else Offset.Zero
+                    detectTapGestures(onDoubleTap = { tap ->
+                        scope.launch {
+                            if (scale.value > 1.05f) {
+                                launch { scale.animateTo(1f) }
+                                off.animateTo(Offset.Zero)
+                            } else {
+                                val target = 2.5f
+                                val c = tap - Offset(box.width / 2f, box.height / 2f)
+                                val to = clamp(c * (-(target - 1f)), target)
+                                launch { scale.animateTo(target) }
+                                off.animateTo(to)
+                            }
+                        }
+                    })
+                }
+                .pointerInput(Unit) {
+                    detectTransformGestures { centroid, pan, zoomChange, _ ->
+                        val old = scale.value
+                        val next = (old * zoomChange).coerceIn(1f, 8f)
+                        val c = centroid - Offset(box.width / 2f, box.height / 2f)
+                        // the point under the fingers stays under the fingers while zooming
+                        val moved = (off.value - c) * (next / old) + c + pan
+                        scope.launch {
+                            scale.snapTo(next)
+                            off.snapTo(if (next > 1f) clamp(moved, next) else Offset.Zero)
+                        }
                     }
                 }
                 .graphicsLayer {
-                    scaleX = scale; scaleY = scale
-                    translationX = off.x; translationY = off.y
+                    scaleX = scale.value; scaleY = scale.value
+                    translationX = off.value.x; translationY = off.value.y
                 },
         )
         IconButton(onClick = onClose, modifier = Modifier.statusBarsPadding().padding(8.dp)) {

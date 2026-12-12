@@ -2,6 +2,7 @@ package com.rs118.danbooru
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -53,6 +54,62 @@ object DanbooruApi {
                 json.decodeFromString<List<Post>>(r.body!!.string())
             }
         }
+
+    class Comment(val author: String, val body: String, val date: String, val score: Int)
+    class Note(val body: String)
+
+    private fun getJson(url: okhttp3.HttpUrl): kotlinx.serialization.json.JsonElement =
+        client.newCall(Request.Builder().url(url).build()).execute().use { r ->
+            if (!r.isSuccessful) error("HTTP ${r.code}")
+            json.parseToJsonElement(r.body!!.string())
+        }
+
+    private fun JsonObject.text(k: String): String =
+        (this[k] as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty()
+
+    private fun JsonObject.num(k: String): Long =
+        (this[k] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toLongOrNull() ?: 0L
+
+    /** Comments on a post, oldest first. */
+    suspend fun comments(postId: Long): List<Comment> = withContext(Dispatchers.IO) {
+        val url = BASE.toHttpUrl().newBuilder()
+            .addPathSegments("comments.json")
+            .addQueryParameter("group_by", "comment")
+            .addQueryParameter("search[post_id]", postId.toString())
+            .addQueryParameter("limit", "50")
+            .build()
+        val items = getJson(url).jsonArray.mapNotNull { it as? JsonObject }.filter { it["is_deleted"]?.toString() != "true" }
+        val ids = items.map { it.num("creator_id") }.filter { it > 0 }.distinct()
+        val names = if (ids.isEmpty()) emptyMap() else runCatching {
+            val u = BASE.toHttpUrl().newBuilder()
+                .addPathSegments("users.json")
+                .addQueryParameter("search[id]", ids.joinToString(","))
+                .addQueryParameter("limit", "100")
+                .build()
+            getJson(u).jsonArray.mapNotNull { it as? JsonObject }.associate { it.num("id") to it.text("name") }
+        }.getOrDefault(emptyMap())
+        items.map {
+            val id = it.num("creator_id")
+            Comment(
+                author = names[id]?.takeIf { n -> n.isNotBlank() }?.replace('_', ' ') ?: "User #$id",
+                body = it.text("body"),
+                date = it.text("created_at").take(10),
+                score = it.num("score").toInt(),
+            )
+        }.reversed()
+    }
+
+    /** The translation notes drawn on a post. */
+    suspend fun notes(postId: Long): List<Note> = withContext(Dispatchers.IO) {
+        val url = BASE.toHttpUrl().newBuilder()
+            .addPathSegments("notes.json")
+            .addQueryParameter("search[post_id]", postId.toString())
+            .addQueryParameter("limit", "100")
+            .build()
+        getJson(url).jsonArray.mapNotNull { it as? JsonObject }
+            .filter { it["is_active"]?.toString() != "false" }
+            .map { Note(it.text("body")) }.filter { it.body.isNotBlank() }
+    }
 
     /** Tag suggestions for [query] (underscores, no leading '-'). Falls back to prefix match on /tags.json. */
     suspend fun suggest(query: String): List<TagSuggestion> = withContext(Dispatchers.IO) {
@@ -107,7 +164,15 @@ object DanbooruApi {
             if (!r.isSuccessful) error("HTTP ${r.code}")
             val body = r.body!!
             val total = body.contentLength().takeIf { it > 0 } ?: expected
-            body.byteStream().use { input -> dest.outputStream().use { out -> copyWithProgress(input, out) { done -> onProgress(done, total) } } }
+            val job = kotlin.coroutines.coroutineContext[kotlinx.coroutines.Job]
+            body.byteStream().use { input ->
+                dest.outputStream().use { out ->
+                    copyWithProgress(input, out) { done ->
+                        job?.ensureActive()          // a cancelled download stops here instead of finishing the file
+                        onProgress(done, total)
+                    }
+                }
+            }
         }
     }
 

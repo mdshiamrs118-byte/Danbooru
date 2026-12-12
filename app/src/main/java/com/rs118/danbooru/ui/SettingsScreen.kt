@@ -44,6 +44,7 @@ import com.rs118.danbooru.Library
 @Composable
 fun SettingsScreen(history: HistoryStore, onBack: () -> Unit, onRecommendations: () -> Unit) {
     var helpOpen by remember { mutableStateOf(false) }
+    var radialOpen by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().background(AppBackground).statusBarsPadding()) {
         TitleBar("Settings", onBack)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 48.dp)) {
@@ -70,6 +71,11 @@ fun SettingsScreen(history: HistoryStore, onBack: () -> Unit, onRecommendations:
                     Toggle(label, null, AppSettings.allows(r)) { AppSettings.toggleRating(r) }
                 }
             }
+
+            Group("Hold menu") {
+                NavRow("Icons of the hold menu", "Choose which icons appear when you hold an image, and their order") { radialOpen = true }
+            }
+            if (radialOpen) RadialSettingsDialog { radialOpen = false }
 
             Group("Slideshow") {
                 Option("Time per image", "Videos play to the end") {

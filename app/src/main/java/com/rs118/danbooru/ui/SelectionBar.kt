@@ -38,6 +38,8 @@ import androidx.compose.ui.unit.sp
 import com.rs118.danbooru.Actions
 import com.rs118.danbooru.Favorites
 import com.rs118.danbooru.Library
+import com.rs118.danbooru.Collections
+import androidx.compose.material.icons.outlined.Folder
 import com.rs118.danbooru.Selection
 
 /** Bottom bar with the batch actions. Running one keeps the selection. */
@@ -72,6 +74,7 @@ fun SelectionBar(onSlideshow: () -> Unit, modifier: Modifier = Modifier) {
                 val n = mediaCount(Selection.posts.filter { !on || Interests.boostedTags(it.id) != null })
                 Library.popup(if (on) "$n added to See More" else "$n removed from See More")
             }
+            Action(Icons.Outlined.Folder, "Collect") { Collections.pickFor = Selection.posts.toList() }
             Action(Icons.Outlined.Share, "Share") {
                 Library.popup("Sharing ${mediaCount(Selection.posts)}")
                 Actions.shareAll(ctx, Selection.posts.toList())

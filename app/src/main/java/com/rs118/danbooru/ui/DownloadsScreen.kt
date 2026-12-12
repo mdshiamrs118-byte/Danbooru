@@ -20,6 +20,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.TextButton
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -46,16 +49,48 @@ fun DownloadsScreen(onBack: () -> Unit) {
     Column(Modifier.fillMaxSize().background(AppBackground).statusBarsPadding()) {
         TitleBar("Downloading", onBack)
         DownloadLimit()
-        if (Downloads.tasks.isEmpty()) {
+        if (Downloads.tasks.isEmpty() && Downloads.failed.isEmpty()) {
             Box(Modifier.fillMaxSize().padding(32.dp), Alignment.Center) {
                 Text("Nothing is downloading.", textAlign = TextAlign.Center, color = Muted)
             }
         } else {
-            Text("$running active · $queued queued", Modifier.padding(horizontal = 24.dp, vertical = 8.dp), color = Muted)
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp)) {
-                items(Downloads.tasks, key = { it.post.id }) { TaskRow(it) }
+                if (Downloads.tasks.isNotEmpty()) {
+                    item(key = "head") {
+                        Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("$running active · $queued queued", Modifier.weight(1f), color = Muted)
+                            TextButton(onClick = { Downloads.cancelAll() }) { Text("Cancel all") }
+                        }
+                    }
+                    items(Downloads.tasks.toList(), key = { it.post.id }) { TaskRow(it) }
+                }
+                if (Downloads.failed.isNotEmpty()) {
+                    item(key = "failedHead") {
+                        Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 8.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("Failed (${Downloads.failed.size})", Modifier.weight(1f), color = Muted)
+                            TextButton(onClick = { Downloads.retryAll() }) { Text("Retry all") }
+                        }
+                    }
+                    items(Downloads.failed.toList(), key = { "f" + it.post.id }) { FailedRow(it) }
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun FailedRow(f: Downloads.Failed) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        AsyncImage(
+            model = f.post.gridUrl, contentDescription = null, contentScale = ContentScale.Crop,
+            modifier = Modifier.size(56.dp).clip(RoundedCornerShape(12.dp)).background(PinGray),
+        )
+        Column(Modifier.weight(1f).padding(start = 14.dp)) {
+            Text(f.post.title, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("Download failed", fontSize = 13.sp, color = Muted)
+        }
+        TextButton(onClick = { Downloads.retry(f) }) { Text("Retry") }
+        IconButton(onClick = { Downloads.dismiss(f) }) { Icon(Icons.Filled.Close, "Dismiss") }
     }
 }
 
@@ -86,6 +121,7 @@ private fun TaskRow(t: Downloads.Task) {
                 )
             }
         }
+        IconButton(onClick = { Downloads.cancel(t) }) { Icon(Icons.Filled.Close, "Cancel download") }
     }
 }
 

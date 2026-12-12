@@ -61,6 +61,9 @@ import com.rs118.danbooru.ui.RadialMenuOverlay
 import com.rs118.danbooru.ui.PostSheet
 import com.rs118.danbooru.ui.RecommendationsScreen
 import com.rs118.danbooru.ui.SavedScreen
+import com.rs118.danbooru.ui.CollectionsScreen
+import com.rs118.danbooru.ui.CollectionScreen
+import com.rs118.danbooru.ui.CollectionPicker
 import com.rs118.danbooru.ui.SearchScreen
 import com.rs118.danbooru.ui.SelectionBar
 import com.rs118.danbooru.ui.SettingsScreen
@@ -97,6 +100,7 @@ class MainActivity : ComponentActivity() {
         Session.init(this)
         Library.init(this)
         Favorites.init(this)
+        Collections.init(this)
         val light = SystemBarStyle.light(AColor.TRANSPARENT, AColor.TRANSPARENT)
         enableEdgeToEdge(statusBarStyle = light, navigationBarStyle = light)
         if (savedInstanceState == null) handle(intent)
@@ -117,7 +121,7 @@ data class Open(
 data class Slide(val list: List<Post>, val start: Int, val more: () -> Unit)
 
 /** A page opened on top of the three tabs. */
-private enum class Page { Saved, Theme, Downloads, Settings, Recommendations, Tags, Login, Backup }
+private enum class Page { Saved, Collections, Theme, Downloads, Settings, Recommendations, Tags, Login, Backup }
 
 /**
  * What is on screen above the tabs, bottom to top. Back removes the last one, so it always returns to
@@ -135,6 +139,9 @@ private sealed interface Nav {
     }
 
     class Screen(val page: Page) : Nav
+
+    /** One collection's posts. */
+    class Folder(val name: String) : Nav
 }
 
 @Composable
@@ -265,6 +272,7 @@ fun App() {
             else -> AccountScreen(
                 onLogin = { push(Page.Login) },
                 onSaved = { push(Page.Saved) },
+                onCollections = { push(Page.Collections) },
                 onFavorites = { openFavorites() },
                 onDownloading = { push(Page.Downloads) },
                 onTheme = { push(Page.Theme) },
@@ -291,6 +299,10 @@ fun App() {
                             onOpen = { openPost(Open(it, Library.posts, {})) },
                             onMore = { sheet = it },
                         )
+                        Page.Collections -> CollectionsScreen(
+                            onBack = { nav.remove(n) },
+                            onOpenFolder = { nav.add(Nav.Folder(it)) },
+                        )
                         Page.Theme -> ThemeScreen(onBack = { nav.remove(n) })
                         Page.Backup -> BackupScreen(onBack = { nav.remove(n) })
                         Page.Downloads -> DownloadsScreen(onBack = { nav.remove(n) })
@@ -303,6 +315,12 @@ fun App() {
                         )
                         Page.Login -> LoginScreen(onDone = { nav.remove(n) }, onClose = { nav.remove(n) })
                     }
+                    is Nav.Folder -> CollectionScreen(
+                        name = n.name,
+                        onBack = { nav.remove(n) },
+                        onOpen = { list, p -> openPost(Open(p, list, {})) },
+                        onMore = { sheet = it },
+                    )
                     is Nav.Feed -> {
                         DisposableEffect(n) { onDispose { n.vm.close() } }
                         FeedPageScreen(
@@ -360,6 +378,7 @@ fun App() {
                         feeds[n.at.post.id]?.let { f -> add(f.posts to f::loadMore) }
                     }
                     is Nav.Feed -> add(n.vm.posts to n.vm::loadMore)
+                    is Nav.Folder -> add(Collections.find(n.name)?.posts.orEmpty() to {})
                     is Nav.Screen -> {}
                 }
             }
@@ -380,7 +399,8 @@ fun App() {
             )
         }
 
-        RadialMenuOverlay(onSlideshow = { startSlideshow(it) })
+        CollectionPicker()
+        RadialMenuOverlay(onSlideshow = { startSlideshow(it) }, onSearch = { openSearch(it) })
 
         slide?.let { s -> SlideshowScreen(s.list, s.start, s.more, onClose = { slide = null }) }
 

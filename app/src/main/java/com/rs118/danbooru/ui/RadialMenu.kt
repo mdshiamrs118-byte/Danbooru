@@ -4,6 +4,31 @@ import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.outlined.Block
+import androidx.compose.material.icons.outlined.Brush
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.PersonOff
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.remember
+import androidx.compose.ui.unit.sp
+import com.rs118.danbooru.AppSettings
+import com.rs118.danbooru.Blocklist
+import com.rs118.danbooru.tagList
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.offset
@@ -14,6 +39,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.ThumbUp
 import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Folder
+import com.rs118.danbooru.Collections
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.OpenInBrowser
@@ -62,8 +89,51 @@ import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
 
+/** Everything the hold menu can do. [key] is what is stored in the settings. */
+enum class RadialAction(val key: String, val label: String) {
+    Slideshow("slideshow", "Slideshow"),
+    Favorite("favorite", "Add or remove favorite"),
+    SeeMore("seemore", "See more like this"),
+    Share("share", "Share"),
+    Download("download", "Download"),
+    CopyLink("copylink", "Copy link"),
+    Browser("browser", "Open in browser"),
+    SearchArtist("searchartist", "Search the artist"),
+    AddArtist("addartist", "Add artist to recommendations"),
+    BlockArtist("blockartist", "Block the artist"),
+    AddCharacter("addcharacter", "Add character to recommendations"),
+    BlockCharacter("blockcharacter", "Block the character"),
+    Collect("collect", "Add to collection");
+
+    companion object {
+        fun of(key: String) = entries.firstOrNull { it.key == key }
+        /** The actions chosen in Settings, in order (3 to 9; falls back to the default seven). */
+        fun chosen(): List<RadialAction> {
+            val l = AppSettings.radialActions.split(',').mapNotNull { of(it.trim()) }.distinct().take(9)
+            return if (l.size >= 3) l else listOf(Slideshow, Favorite, SeeMore, Share, Download, CopyLink, Browser)
+        }
+    }
+}
+
+@Composable
+private fun RadialAction.icon(fav: Boolean, boosted: Boolean): ImageVector = when (this) {
+    RadialAction.Slideshow -> Icons.Outlined.PlayCircle
+    RadialAction.Favorite -> if (fav) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder
+    RadialAction.SeeMore -> if (boosted) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp
+    RadialAction.Share -> Icons.Outlined.Share
+    RadialAction.Download -> Icons.Outlined.Download
+    RadialAction.CopyLink -> Icons.Outlined.Link
+    RadialAction.Browser -> Icons.Outlined.OpenInBrowser
+    RadialAction.SearchArtist -> Icons.Outlined.Search
+    RadialAction.AddArtist -> Icons.Outlined.Brush
+    RadialAction.BlockArtist -> Icons.Outlined.Block
+    RadialAction.AddCharacter -> Icons.Outlined.Person
+    RadialAction.BlockCharacter -> Icons.Outlined.PersonOff
+    RadialAction.Collect -> Icons.Outlined.Folder
+}
+
 /**
- * The fan menu that opens when an image is held: seven icons in a half circle (like an umbrella) around the finger.
+ * The fan menu that opens when an image is held: the chosen icons in a half circle (like an umbrella) around the finger.
  * The fan points up, but turns away from any screen edge it would be cut by. Slide towards an icon and let go to run it;
  * letting go in the middle (or away from every icon) cancels. The gesture itself is read in [PinCard].
  */
@@ -73,6 +143,9 @@ object Radial {
         private set
     /** The post of the last menu; kept after letting go so the closing animation can finish. */
     var post by mutableStateOf<Post?>(null)
+        private set
+    /** The icons of this menu (fixed while it is open). */
+    var actions by mutableStateOf(RadialAction.chosen())
         private set
     private var start by mutableStateOf(Offset.Zero)
     private var finger by mutableStateOf(Offset.Zero)
@@ -85,14 +158,17 @@ object Radial {
     var density by mutableStateOf(1f)
     /** Set by the main screen: plays the slideshow of the list [post] belongs to. */
     var onSlideshow: (Post) -> Unit = {}
+    /** Set by the main screen: opens a search. */
+    var onSearch: (String) -> Unit = {}
 
-    const val count = 7
-    const val ringDp = 112f
+    val count: Int get() = actions.size
+    val ringDp: Float get() = if (count <= 7) 112f else 112f + (count - 7) * 14f
     const val nodeDp = 50f
     const val deadDp = 30f
     private const val spread = PI          // the fan covers half a circle
 
     fun begin(p: Post, at: Offset, origin: Offset, width: Int) {
+        actions = RadialAction.chosen()
         post = p; start = at; finger = at; cardOrigin = origin; cardWidth = width
         dir = bestDirection(at)
         active = true
@@ -154,22 +230,91 @@ object Radial {
         val p = post ?: return
         val i = highlighted()
         active = false
-        when (i) {
-            0 -> onSlideshow(p)
-            1 -> Favorites.toggle(p)
-            2 -> if (Interests.boostedTags(p.id) != null) Interests.undoSeeMore(p.id)
-            else if (Interests.seeMore(p).isEmpty()) Library.toast("Nothing to learn from this post")
-            3 -> Actions.share(ctx, p)
-            4 -> Library.save(p)
-            5 -> Actions.copyLink(ctx, p)
-            6 -> Actions.openInBrowser(ctx, p)
+        if (i < 0) return
+        when (actions[i]) {
+            RadialAction.Slideshow -> onSlideshow(p)
+            RadialAction.Favorite -> Favorites.toggle(p)
+            RadialAction.SeeMore ->
+                if (Interests.boostedTags(p.id) != null) Interests.undoSeeMore(p.id)
+                else if (Interests.seeMore(p).isEmpty()) Library.toast("Nothing to learn from this post")
+            RadialAction.Share -> Actions.share(ctx, p)
+            RadialAction.Download -> Library.save(p)
+            RadialAction.CopyLink -> Actions.copyLink(ctx, p)
+            RadialAction.Browser -> Actions.openInBrowser(ctx, p)
+            RadialAction.SearchArtist -> firstTag(p.artist, "artist")?.let { onSearch(it) }
+            RadialAction.AddArtist -> firstTag(p.artist, "artist")?.let {
+                Interests.add(it, 1); Library.toast("${it.replace('_', ' ')} added to recommendations")
+            }
+            RadialAction.BlockArtist -> firstTag(p.artist, "artist")?.let {
+                Blocklist.add(it); Library.toast("${it.replace('_', ' ')} blocked")
+            }
+            RadialAction.AddCharacter -> firstTag(p.character, "character")?.let {
+                Interests.add(it, 4); Library.toast("${it.replace('_', ' ')} added to recommendations")
+            }
+            RadialAction.Collect -> Collections.pickFor = listOf(p)
+            RadialAction.BlockCharacter -> firstTag(p.character, "character")?.let {
+                Blocklist.add(it); Library.toast("${it.replace('_', ' ')} blocked")
+            }
         }
     }
+
+    private fun firstTag(tags: String, what: String): String? =
+        tags.tagList().firstOrNull() ?: run { Library.toast("This post has no $what tag"); null }
+}
+
+/** A list to choose which icons the hold menu has and in what order. */
+@Composable
+fun RadialSettingsDialog(onClose: () -> Unit) {
+    var order by remember { mutableStateOf(RadialAction.chosen()) }
+    val rest = RadialAction.entries.filter { it !in order }
+    fun save(l: List<RadialAction>) { order = l; AppSettings.changeRadialActions(l.map { it.key }) }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("Hold menu icons") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text("3 to 9 icons. Use the arrows to change the order.", fontSize = 13.sp, color = Muted)
+                order.forEachIndexed { i, a ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(a.icon(false, false), null, Modifier.size(22.dp))
+                        Text(a.label, Modifier.weight(1f).padding(start = 12.dp), fontSize = 15.sp)
+                        IconButton(
+                            onClick = { save(order.toMutableList().also { it.add(i - 1, it.removeAt(i)) }) },
+                            enabled = i > 0,
+                        ) { Icon(Icons.Filled.KeyboardArrowUp, "Move up") }
+                        IconButton(
+                            onClick = { save(order.toMutableList().also { it.add(i + 1, it.removeAt(i)) }) },
+                            enabled = i < order.lastIndex,
+                        ) { Icon(Icons.Filled.KeyboardArrowDown, "Move down") }
+                        IconButton(onClick = { save(order - a) }, enabled = order.size > 3) { Icon(Icons.Filled.Close, "Remove") }
+                    }
+                }
+                if (rest.isNotEmpty()) {
+                    Text("Add", Modifier.padding(top = 12.dp, bottom = 4.dp), fontSize = 13.sp, color = Muted)
+                    rest.forEach { a ->
+                        Row(
+                            Modifier.fillMaxWidth().clickable(enabled = order.size < 9) { save(order + a) }.padding(vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(a.icon(false, false), null, Modifier.size(22.dp))
+                            Text(a.label, Modifier.weight(1f).padding(start = 12.dp), fontSize = 15.sp)
+                            Icon(Icons.Filled.Add, "Add")
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onClose) { Text("Done") } },
+        dismissButton = {
+            TextButton(onClick = { save(listOf(RadialAction.Slideshow, RadialAction.Favorite, RadialAction.SeeMore, RadialAction.Share, RadialAction.Download, RadialAction.CopyLink, RadialAction.Browser)) }) { Text("Reset") }
+        },
+    )
 }
 
 @Composable
-fun RadialMenuOverlay(onSlideshow: (Post) -> Unit) {
+fun RadialMenuOverlay(onSlideshow: (Post) -> Unit, onSearch: (String) -> Unit) {
     Radial.onSlideshow = onSlideshow
+    Radial.onSearch = onSearch
     Radial.density = LocalDensity.current.density
     // 0 -> 1 opens (a little springy), 1 -> 0 closes
     val open by animateFloatAsState(
@@ -212,13 +357,9 @@ fun RadialMenuOverlay(onSlideshow: (Post) -> Unit) {
         )
         val fav = Favorites.isFavorite(p.id)
         val boosted = Interests.boostedTags(p.id) != null
-        val icons: List<ImageVector> = listOf(
-            Icons.Outlined.PlayCircle,
-            if (fav) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
-            if (boosted) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp,
-            Icons.Outlined.Share, Icons.Outlined.Download, Icons.Outlined.Link, Icons.Outlined.OpenInBrowser,
-        )
-        val names = listOf("Slideshow", "Favorite", "See more like this", "Share", "Download", "Copy link", "Open in browser")
+        val acts = Radial.actions
+        val icons = acts.map { it.icon(fav, boosted) }
+        val names = acts.map { it.label }
         icons.forEachIndexed { i, icon ->
             val to = Radial.node(i)
             val on = i == hot
@@ -235,7 +376,7 @@ fun RadialMenuOverlay(onSlideshow: (Post) -> Unit) {
             ) {
                 Icon(
                     icon, names[i], Modifier.size(24.dp),
-                    tint = if (on) Color.White else if ((i == 1 && fav) || (i == 2 && boosted)) PinRed else Color.Black,
+                    tint = if (on) Color.White else if ((acts[i] == RadialAction.Favorite && fav) || (acts[i] == RadialAction.SeeMore && boosted)) PinRed else Color.Black,
                 )
             }
         }

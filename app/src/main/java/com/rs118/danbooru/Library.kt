@@ -62,6 +62,8 @@ object Library {
         if (::dir.isInitialized) return
         app = ctx.applicationContext
         Downloads.worker = ::fetch
+        val leftover = Downloads.init(app)
+        Downloads.retryHandler = { p -> enqueue(p) { ok -> if (ok) Interests.likesChanged() else if (!Downloads.quiet) toast("Download failed") } }
         dir = File(app.filesDir, "saved").apply { mkdirs() }
         store = SavedFiles(dir, PhoneGallery(app))
         // reading every saved post takes a while with a big library, so it happens in the background
@@ -78,6 +80,10 @@ object Library {
                 ready.complete(Unit)
             }
             refresh()
+            // downloads that were still waiting when the app was closed continue now
+            leftover.filter { !isSaved(it.id) }.forEach { p ->
+                enqueue(p) { ok -> if (ok) Interests.likesChanged() }
+            }
         }
     }
 
@@ -213,7 +219,7 @@ object Library {
             if (ok) {
                 Interests.likesChanged()
                 popup(if (p.isVideo) "Video downloaded!" else "Image downloaded!")
-            } else toast("Download failed")
+            } else if (!Downloads.quiet) toast("Download failed")
         }
         if (!added) popup("Already in downloads")
     }
@@ -290,6 +296,8 @@ object Library {
             updateUsage()
             return true
         } catch (e: CancellationException) {
+            part.delete()                 // cancelled: don't leave the half file behind
+            store.thumb(p.id).delete()
             throw e
         } catch (e: Exception) {
             part.delete()

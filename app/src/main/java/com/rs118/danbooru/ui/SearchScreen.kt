@@ -3,6 +3,21 @@ package com.rs118.danbooru.ui
 import com.rs118.danbooru.Interests
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.NorthWest
+import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.rememberSwipeToDismissBoxState
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.foundation.layout.fillMaxSize
+import com.rs118.danbooru.tagList
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -67,6 +82,13 @@ fun SearchScreen(history: HistoryStore, onSearch: (String) -> Unit) {
         onSearch(query)
     }
 
+    /** Puts a past search into the box (its tags become chips) so it can be changed before searching. */
+    fun edit(query: String) {
+        chips.clear()
+        chips.addAll(query.tagList())
+        input = ""
+    }
+
     fun submit() {
         val typed = input.asTag()
         go((chips + listOfNotNull(typed.ifBlank { null })).joinToString(" "))
@@ -111,26 +133,22 @@ fun SearchScreen(history: HistoryStore, onSearch: (String) -> Unit) {
 
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(top = 8.dp, bottom = 110.dp)) {
             if (input.isBlank()) {
-                if (history.items.isNotEmpty()) {
+                if (history.pinned.isNotEmpty() || history.items.isNotEmpty()) {
                     item {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Text("Recent searches", Modifier.weight(1f), fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                            TextButton(onClick = { history.clear(); Interests.forgetSearches() }) { Text("Clear all") }
+                            Text("Searches", Modifier.weight(1f), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                            if (history.items.isNotEmpty()) {
+                                TextButton(onClick = { history.clear(); Interests.forgetSearches() }) { Text("Clear recent") }
+                            }
                         }
+                        Text("Swipe to delete · hold to pin", fontSize = 12.sp, color = Muted, modifier = Modifier.padding(start = 4.dp, bottom = 4.dp))
                     }
                 }
-                items(history.items.toList(), key = { it }) { q ->
-                    Row(
-                        Modifier.fillMaxWidth().clickable { go(q) }.padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(Icons.Filled.History, null, Modifier.padding(horizontal = 8.dp), tint = Muted)
-                        Text(
-                            q.split(' ').joinToString(" · ") { it.replace('_', ' ') },
-                            Modifier.weight(1f), fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        )
-                        IconButton(onClick = { history.remove(q) }) { Icon(Icons.Filled.Close, "Remove", Modifier.size(20.dp)) }
-                    }
+                items(history.pinned.toList(), key = { "p:$it" }) { q ->
+                    HistoryRow(q, true, { go(q) }, { edit(q) }, { history.togglePin(q) }, { history.remove(q) })
+                }
+                items(history.items.toList(), key = { "r:$it" }) { q ->
+                    HistoryRow(q, false, { go(q) }, { edit(q) }, { history.togglePin(q) }, { history.remove(q) })
                 }
             } else {
                 items(suggestions, key = { it.value }) { s ->
@@ -151,6 +169,42 @@ fun SearchScreen(history: HistoryStore, onSearch: (String) -> Unit) {
                     }
                 }
             }
+        }
+    }
+}
+
+/** One past search. Tap = search, hold = pin or unpin, swipe either way = delete, arrow = move it into the search box. */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+@Composable
+private fun HistoryRow(q: String, pinned: Boolean, onGo: () -> Unit, onEdit: () -> Unit, onPin: () -> Unit, onDelete: () -> Unit) {
+    val haptics = LocalHapticFeedback.current
+    val state = rememberSwipeToDismissBoxState(confirmValueChange = { v ->
+        if (v != SwipeToDismissBoxValue.Settled) { onDelete(); true } else false
+    })
+    SwipeToDismissBox(
+        state = state,
+        backgroundContent = {
+            Box(Modifier.fillMaxSize().background(PinRed), Alignment.CenterEnd) {
+                Icon(Icons.Filled.Delete, "Delete", Modifier.padding(horizontal = 20.dp), tint = Color.White)
+            }
+        },
+    ) {
+        Row(
+            Modifier.fillMaxWidth().background(AppBackground).combinedClickable(
+                onClick = onGo,
+                onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onPin() },
+            ).padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                if (pinned) Icons.Filled.PushPin else Icons.Filled.History, if (pinned) "Pinned" else null,
+                Modifier.padding(horizontal = 8.dp), tint = if (pinned) PinRed else Muted,
+            )
+            Text(
+                q.split(' ').joinToString(" · ") { it.replace('_', ' ') },
+                Modifier.weight(1f), fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            IconButton(onClick = onEdit) { Icon(Icons.Filled.NorthWest, "Edit this search", Modifier.size(20.dp)) }
         }
     }
 }
