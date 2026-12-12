@@ -57,6 +57,7 @@ import com.rs118.danbooru.ui.HomeScreen
 import com.rs118.danbooru.ui.LoginScreen
 import com.rs118.danbooru.ui.NoticePopup
 import com.rs118.danbooru.ui.PinTheme
+import com.rs118.danbooru.ui.RadialMenuOverlay
 import com.rs118.danbooru.ui.PostSheet
 import com.rs118.danbooru.ui.RecommendationsScreen
 import com.rs118.danbooru.ui.SavedScreen
@@ -349,33 +350,37 @@ fun App() {
             )
         }
 
+    // play through the list this post belongs to (a feed, related posts, or saved)
+    fun startSlideshow(p: Post) {
+        val sources = buildList<Pair<List<Post>, () -> Unit>> {
+            nav.asReversed().forEach { n ->
+                when (n) {
+                    is Nav.Detail -> {
+                        add(n.at.list to n.at.more)
+                        feeds[n.at.post.id]?.let { f -> add(f.posts to f::loadMore) }
+                    }
+                    is Nav.Feed -> add(n.vm.posts to n.vm::loadMore)
+                    is Nav.Screen -> {}
+                }
+            }
+            add(vm.posts to vm::loadMore)
+            add(Library.posts to {})
+        }
+        val src = sources.firstOrNull { s -> s.first.any { it.id == p.id } }
+        slide = if (src != null) Slide(src.first, src.first.indexOfFirst { it.id == p.id }, src.second)
+        else Slide(listOf(p), 0, {})
+                    }
+
         sheet?.let { p ->
             PostSheet(
                 post = p,
                 onTag = { openSearch(it) },
-                onSlideshow = {
-                    // play through the list this post belongs to (a feed, related posts, or saved)
-                    val sources = buildList<Pair<List<Post>, () -> Unit>> {
-                        nav.asReversed().forEach { n ->
-                            when (n) {
-                                is Nav.Detail -> {
-                                    add(n.at.list to n.at.more)
-                                    feeds[n.at.post.id]?.let { f -> add(f.posts to f::loadMore) }
-                                }
-                                is Nav.Feed -> add(n.vm.posts to n.vm::loadMore)
-                                is Nav.Screen -> {}
-                            }
-                        }
-                        add(vm.posts to vm::loadMore)
-                        add(Library.posts to {})
-                    }
-                    val src = sources.firstOrNull { s -> s.first.any { it.id == p.id } }
-                    slide = if (src != null) Slide(src.first, src.first.indexOfFirst { it.id == p.id }, src.second)
-                    else Slide(listOf(p), 0, {})
-                },
+                onSlideshow = { startSlideshow(p) },
                 onDismiss = { sheet = null },
             )
         }
+
+        RadialMenuOverlay(onSlideshow = { startSlideshow(it) })
 
         slide?.let { s -> SlideshowScreen(s.list, s.start, s.more, onClose = { slide = null }) }
 

@@ -8,7 +8,14 @@ import com.rs118.danbooru.isVideo
 import com.rs118.danbooru.Themes
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.border
 import androidx.compose.animation.core.animateFloatAsState
@@ -63,6 +70,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -292,7 +301,7 @@ private fun ChipRow(chips: List<Chip>, isSelected: (Chip) -> Boolean, onSelect: 
     }
 }
 
-/** An image in a grid. Swiping it left or right starts selecting; while selecting, a tap adds or removes. */
+/** An image in a grid. Hold = round menu, swipe sideways = start selecting; while selecting, a tap adds or removes. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun PinCard(post: Post, onOpen: (Post) -> Unit, onMore: (Post) -> Unit) {
@@ -302,23 +311,57 @@ fun PinCard(post: Post, onOpen: (Post) -> Unit, onMore: (Post) -> Unit) {
     val selected = Selection.has(post.id)
     val corner = Themes.current.radius.dp
     val scale by animateFloatAsState(if (selected) 0.93f else 1f, label = "selected")
+    var origin by remember { mutableStateOf(Offset.Zero) }
     Column(
         Modifier.graphicsLayer { scaleX = scale; scaleY = scale }
+            .onGloballyPositioned { origin = it.positionInRoot() }
             .pointerInput(post.id) {
-                // swiping the card sideways (either way) selects it; vertical scrolling is left to the grid
+                // Hold = the round menu. Swipe sideways = start selecting. Up/down is left to the grid, a tap to the click below.
+                val slop = viewConfiguration.touchSlop
                 val trigger = 36.dp.toPx()
-                var moved = 0f
-                detectHorizontalDragGestures(
-                    onDragStart = { moved = 0f },
-                    onDragEnd = { moved = 0f },
-                    onDragCancel = { moved = 0f },
-                ) { _, dx ->
-                    moved += dx
-                    if (kotlin.math.abs(moved) > trigger) {
-                        moved = 0f
-                        if (!Selection.has(post.id)) {
-                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                            Selection.toggle(post)
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    var moved = Offset.Zero
+                    var phase = 0                  // 0 undecided, 1 sideways, 2 up/down or ended
+                    val held = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                        while (true) {
+                            val ev = awaitPointerEvent(PointerEventPass.Initial)
+                            val ch = ev.changes.firstOrNull { it.id == down.id } ?: run { phase = 2; return@withTimeoutOrNull }
+                            if (ch.changedToUpIgnoreConsumed()) { phase = 2; return@withTimeoutOrNull }
+                            moved += ch.positionChange()
+                            if (moved.getDistance() > slop) {
+                                phase = if (kotlin.math.abs(moved.x) > kotlin.math.abs(moved.y)) 1 else 2
+                                return@withTimeoutOrNull
+                            }
+                        }
+                    }
+                    if (held == null && phase == 0) {
+                        if (Selection.active) return@awaitEachGesture          // while selecting a hold does nothing
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        Radial.begin(post, origin + down.position)
+                        var done = false
+                        while (!done) {
+                            val ev = awaitPointerEvent(PointerEventPass.Initial)
+                            val ch = ev.changes.firstOrNull { it.id == down.id }
+                            if (ch == null) { Radial.cancel(); break }
+                            ch.consume()                                         // the grid and the tap must not see it
+                            if (ch.changedToUpIgnoreConsumed()) { Radial.finish(ctx); done = true }
+                            else Radial.move(origin + ch.position)
+                        }
+                    } else if (phase == 1) {
+                        var picked = false
+                        while (true) {
+                            if (!picked && kotlin.math.abs(moved.x) > trigger) {
+                                picked = true
+                                if (!Selection.has(post.id)) {
+                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    Selection.toggle(post)
+                                }
+                            }
+                            val ev = awaitPointerEvent(PointerEventPass.Initial)
+                            val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                            if (ch.changedToUpIgnoreConsumed()) break
+                            moved += ch.positionChange()
                         }
                     }
                 }
