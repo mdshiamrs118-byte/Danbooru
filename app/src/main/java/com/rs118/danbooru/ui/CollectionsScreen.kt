@@ -11,8 +11,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.items
@@ -101,20 +102,20 @@ fun CollectionsScreen(onBack: () -> Unit, onOpenFolder: (String) -> Unit) {
                 )
             }
         } else {
-            LazyColumn(contentPadding = PaddingValues(bottom = 40.dp)) {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(2),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 40.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
                 items(Collections.folders, key = { it.name }) { f ->
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).clip(RoundedCornerShape(20.dp))
-                            .background(PinGray).clickable { onOpenFolder(f.name) }.padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(Icons.Outlined.Folder, null)
-                        Column(Modifier.weight(1f).padding(start = 14.dp)) {
-                            Text(f.name, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                            Text("${f.posts.size} post${if (f.posts.size == 1) "" else "s"}", fontSize = 13.sp, color = Muted)
-                        }
-                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
-                    }
+                    BoardCard(
+                        f.name,
+                        "${f.posts.size} post${if (f.posts.size == 1) "" else "s"}",
+                        f.posts.filter { AppSettings.allows(it.rating) }.take(3),
+                        { onOpenFolder(f.name) },
+                        Modifier,
+                    )
                 }
             }
         }

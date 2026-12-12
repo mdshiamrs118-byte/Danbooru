@@ -62,7 +62,11 @@ class PhoneGallery(private val app: Context) : Gallery {
     override fun open(ref: String): InputStream? =
         runCatching { app.contentResolver.openInputStream(Uri.parse(ref)) }.getOrNull()
 
-    override fun add(file: File, id: Long, ext: String): String? {
+    override fun add(file: File, id: Long, ext: String): String? = addTo(file, id, ext, "")
+
+    /** Like [add], but into a folder inside Pictures/Danbooru (or Movies/Danbooru). */
+    fun addTo(file: File, id: Long, ext: String, sub: String): String? {
+        val extra = if (sub.isEmpty()) "" else "/" + sub
         val name = "post-$id.$ext"
         val video = isVideo(ext)
         val mime = when (ext.lowercase()) {
@@ -71,7 +75,7 @@ class PhoneGallery(private val app: Context) : Gallery {
             else -> "image/jpeg"
         }
         if (Build.VERSION.SDK_INT < 29) {
-            val d = folder(video).apply { mkdirs() }
+            val d = File(folder(video), sub).apply { mkdirs() }
             val target = File(d, name)
             file.copyTo(target, overwrite = true)
             // tells the gallery app about the new file
@@ -81,7 +85,7 @@ class PhoneGallery(private val app: Context) : Gallery {
         val v = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, name)
             put(MediaStore.MediaColumns.MIME_TYPE, mime)
-            put(MediaStore.MediaColumns.RELATIVE_PATH, if (video) "Movies/Danbooru" else "Pictures/Danbooru")
+            put(MediaStore.MediaColumns.RELATIVE_PATH, (if (video) "Movies/Danbooru" else "Pictures/Danbooru") + extra)
         }
         val uri = app.contentResolver.insert(collection(video), v) ?: return null
         return try {

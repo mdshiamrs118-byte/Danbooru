@@ -273,6 +273,7 @@ fun App() {
                 onLogin = { push(Page.Login) },
                 onSaved = { push(Page.Saved) },
                 onCollections = { push(Page.Collections) },
+                onFolder = { nav.add(Nav.Folder(it)) },
                 onFavorites = { openFavorites() },
                 onDownloading = { push(Page.Downloads) },
                 onTheme = { push(Page.Theme) },

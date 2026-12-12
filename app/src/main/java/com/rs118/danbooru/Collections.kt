@@ -9,12 +9,18 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import java.io.File
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.concurrent.Executors
 
 /** Your own named folders of posts. Works for any post, saved or not. Use from the main thread. */
 object Collections {
     @Serializable
-    data class Folder(val name: String, val posts: List<Post> = emptyList())
+    data class Folder(val name: String, val posts: List<Post> = emptyList(), val exported: List<Long> = emptyList())
 
     private lateinit var file: File
     private val json = Json { ignoreUnknownKeys = true; coerceInputValues = true }
@@ -27,6 +33,7 @@ object Collections {
 
     fun init(ctx: Context) {
         if (::file.isInitialized) return
+        app = ctx.applicationContext
         file = File(ctx.applicationContext.filesDir, "collections.json")
         runCatching { json.decodeFromString(ListSerializer(Folder.serializer()), file.readText()) }
             .getOrNull()?.let { folders.addAll(it) }
@@ -39,6 +46,43 @@ object Collections {
                 val part = File(file.path + ".part")
                 part.writeText(json.encodeToString(ListSerializer(Folder.serializer()), snapshot))
                 if (!part.renameTo(file)) error("rename failed")
+            }
+        }
+    }
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val working = HashSet<Pair<String, Long>>()
+    private lateinit var app: Context
+
+    /** A folder name that is safe to use as a directory name. */
+    private fun dirName(n: String) = n.replace(Regex("[\\\\/:*?\"<>|]"), "_").trim().trim('.').ifEmpty { "Collection" }
+
+    /** Saves a copy of each post into Pictures/Danbooru/<collection> (Movies/Danbooru/<collection> for videos). */
+    private fun export(name: String, ps: List<Post>) {
+        val todo = ps.filter { p -> find(name)?.exported?.contains(p.id) != true && p.downloadUrl != null && (name to p.id) !in working }
+        if (todo.isEmpty()) return
+        GalleryPermission.then(app) {
+            todo.forEach { p ->
+                val key = name to p.id
+                if (!working.add(key)) return@forEach
+                scope.launch {
+                    val tmp = File(app.cacheDir, "collect-${p.id}.part")
+                    val ok = try {
+                        DanbooruApi.download(p.downloadUrl!!, tmp, 0)
+                        withContext(Dispatchers.IO) { PhoneGallery(app).addTo(tmp, p.id, p.downloadExt, dirName(name)) } != null
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        false
+                    } finally {
+                        tmp.delete()
+                        working.remove(key)
+                    }
+                    if (ok) {
+                        val i = folders.indexOfFirst { it.name == name }
+                        if (i >= 0) { folders[i] = folders[i].copy(exported = folders[i].exported + p.id); save() }
+                    } else Library.toast("Couldn't save #${p.id} to storage")
+                }
             }
         }
     }
@@ -70,6 +114,7 @@ object Collections {
         val fresh = ps.filter { it.id !in have }
         if (fresh.isEmpty()) return
         folders[i] = folders[i].copy(posts = fresh.reversed() + folders[i].posts); save()
+        export(name, fresh)
     }
 
     fun remove(name: String, p: Post) {

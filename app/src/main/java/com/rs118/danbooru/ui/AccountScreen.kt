@@ -3,6 +3,7 @@ package com.rs118.danbooru.ui
 import com.rs118.danbooru.mediaCount
 import com.rs118.danbooru.withRatings
 import com.rs118.danbooru.AppSettings
+import com.rs118.danbooru.Collections
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -78,7 +79,7 @@ private val infoKeys = listOf(
 
 @Composable
 fun AccountScreen(
-    onLogin: () -> Unit, onSaved: () -> Unit, onCollections: () -> Unit, onFavorites: () -> Unit, onDownloading: () -> Unit, onTheme: () -> Unit,
+    onLogin: () -> Unit, onSaved: () -> Unit, onCollections: () -> Unit, onFolder: (String) -> Unit, onFavorites: () -> Unit, onDownloading: () -> Unit, onTheme: () -> Unit,
     onSettings: () -> Unit, onBackup: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -150,6 +151,17 @@ fun AccountScreen(
             )
         }
 
+        if (Collections.folders.isNotEmpty()) {
+            Row(Modifier.padding(horizontal = 16.dp).padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Collections.folders.take(2).forEach { f ->
+                    BoardCard(
+                        f.name, "${f.posts.size} post${if (f.posts.size == 1) "" else "s"}",
+                        f.posts.filter { AppSettings.allows(it.rating) }.take(3), { onFolder(f.name) }, Modifier.weight(1f),
+                    )
+                }
+                if (Collections.folders.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
         CollectionsRow(onCollections)
         DownloadingRow(onDownloading)
         ThemeRow(onTheme)
@@ -197,7 +209,7 @@ fun AccountScreen(
 
 /** Pinterest-style board card: one big preview, two small ones, then a title and count. */
 @Composable
-private fun BoardCard(title: String, subtitle: String, posts: List<Post>, onClick: () -> Unit, modifier: Modifier) {
+internal fun BoardCard(title: String, subtitle: String, posts: List<Post>, onClick: () -> Unit, modifier: Modifier) {
     Column(modifier.clickable(onClick = onClick)) {
         Row(Modifier.fillMaxWidth().height(150.dp).clip(RoundedCornerShape(16.dp)).background(PinGray)) {
             Thumb(posts.getOrNull(0), Modifier.weight(2f).fillMaxHeight())
