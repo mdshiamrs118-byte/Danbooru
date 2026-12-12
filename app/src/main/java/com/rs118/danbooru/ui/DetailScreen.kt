@@ -55,7 +55,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.VectorConverter
+import androidx.compose.animation.core.AnimationVector2D
+import androidx.compose.animation.core.TwoWayConverter
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -227,7 +228,7 @@ fun DetailScreen(
 private fun ZoomViewer(post: Post, onClose: () -> Unit) {
     val scope = rememberCoroutineScope()
     val scale = remember { Animatable(1f) }
-    val off = remember { Animatable(Offset.Zero, Offset.VectorConverter) }
+    val off = remember { Animatable(Offset.Zero, OffsetConverter) }
     var box by remember { mutableStateOf(IntSize.Zero) }
 
     // keeps the picture from being dragged out of the screen
@@ -282,3 +283,8 @@ private fun ZoomViewer(post: Post, onClose: () -> Unit) {
         }
     }
 }
+
+private val OffsetConverter = TwoWayConverter<Offset, AnimationVector2D>(
+    convertToVector = { AnimationVector2D(it.x, it.y) },
+    convertFromVector = { Offset(it.v1, it.v2) },
+)

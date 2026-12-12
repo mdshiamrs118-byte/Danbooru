@@ -5,6 +5,7 @@ import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.runtime.LaunchedEffect
+import com.rs118.danbooru.DanbooruApi
 import com.rs118.danbooru.Favorites
 import com.rs118.danbooru.Session
 import androidx.compose.animation.animateColorAsState
