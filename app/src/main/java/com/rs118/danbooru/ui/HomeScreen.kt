@@ -70,6 +70,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -312,9 +313,10 @@ fun PinCard(post: Post, onOpen: (Post) -> Unit, onMore: (Post) -> Unit) {
     val corner = Themes.current.radius.dp
     val scale by animateFloatAsState(if (selected) 0.93f else 1f, label = "selected")
     var origin by remember { mutableStateOf(Offset.Zero) }
+    var cardW by remember { mutableIntStateOf(0) }
     Column(
         Modifier.graphicsLayer { scaleX = scale; scaleY = scale }
-            .onGloballyPositioned { origin = it.positionInRoot() }
+            .onGloballyPositioned { origin = it.positionInRoot(); cardW = it.size.width }
             .pointerInput(post.id) {
                 // Hold = the round menu. Swipe sideways = start selecting. Up/down is left to the grid, a tap to the click below.
                 val slop = viewConfiguration.touchSlop
@@ -338,7 +340,7 @@ fun PinCard(post: Post, onOpen: (Post) -> Unit, onMore: (Post) -> Unit) {
                     if (held == null && phase == 0) {
                         if (Selection.active) return@awaitEachGesture          // while selecting a hold does nothing
                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                        Radial.begin(post, origin + down.position)
+                        Radial.begin(post, origin + down.position, origin, cardW)
                         var done = false
                         while (!done) {
                             val ev = awaitPointerEvent(PointerEventPass.Initial)
