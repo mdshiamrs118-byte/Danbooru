@@ -28,7 +28,6 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -107,9 +106,6 @@ fun AccountScreen(
                 "Your account", Modifier.fillMaxWidth().padding(vertical = 8.dp),
                 textAlign = TextAlign.Center, fontSize = 18.sp, fontWeight = FontWeight.Medium,
             )
-            IconButton(onClick = onSettings, modifier = Modifier.align(Alignment.CenterEnd).padding(end = 8.dp)) {
-                Icon(Icons.Outlined.Settings, "Settings")
-            }
         }
 
         Column(
@@ -157,6 +153,18 @@ fun AccountScreen(
         DownloadingRow(onDownloading)
         ThemeRow(onTheme)
         BackupRow(onBackup)
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp).clip(RoundedCornerShape(20.dp))
+                .background(PinGray).clickable(onClick = onSettings).padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Outlined.Settings, null)
+            Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                Text("Settings", fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                Text("Browsing, downloads, slideshow, Tasker and more", fontSize = 13.sp, color = Muted)
+            }
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
+        }
 
         if (Session.loggedIn && p != null) {
             SectionHeader("Account info")

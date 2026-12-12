@@ -8,6 +8,15 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Switch
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import com.rs118.danbooru.Downloads
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -34,85 +43,153 @@ import com.rs118.danbooru.Library
 
 @Composable
 fun SettingsScreen(history: HistoryStore, onBack: () -> Unit, onRecommendations: () -> Unit) {
+    var helpOpen by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().background(AppBackground).statusBarsPadding()) {
         TitleBar("Settings", onBack)
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 40.dp)) {
-            SectionHeader("Recommendations")
-            Row(
-                Modifier.fillMaxWidth().clickable(onClick = onRecommendations).padding(horizontal = 24.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text("Recommendation tags (${Interests.visible().size})", fontSize = 17.sp)
-                    Text("See, add, remove and set intensity for the tags behind For You", fontSize = 13.sp, color = Muted)
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 48.dp)) {
+            Group("For You") {
+                NavRow("Recommendation tags (${Interests.visible().size})", "See, add, remove and set intensity for the tags behind For You", onClick = onRecommendations)
+            }
+
+            Group("Browsing") {
+                Option("Grid columns") {
+                    (1..4).forEach { n -> Pill("$n", AppSettings.columns == n) { AppSettings.changeColumns(n) } }
                 }
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
+                Divider()
+                Option("Preview quality", "Lower uses less data and loads faster. Highest is sharpest but slow on mobile data.") {
+                    listOf("Low", "Medium", "High", "Highest").forEachIndexed { i, l -> Pill(l, AppSettings.previewQuality == i) { AppSettings.changePreviewQuality(i) } }
+                }
+                Divider()
+                Toggle("Endless scrolling", "Off shows a Load more button at the end of the home feed", AppSettings.endless) { AppSettings.changeEndless(it) }
             }
 
-            SectionHeader("Browsing")
-            Text("Grid columns", Modifier.padding(horizontal = 24.dp, vertical = 6.dp), fontSize = 17.sp)
-            Row(Modifier.padding(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                (1..4).forEach { n -> Choice("$n", AppSettings.columns == n) { AppSettings.changeColumns(n) } }
-            }
-            Text("Preview quality", Modifier.padding(horizontal = 24.dp, vertical = 6.dp), fontSize = 17.sp)
-            Row(Modifier.padding(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("Low", "Medium", "High", "Highest").forEachIndexed { i, l -> Choice(l, AppSettings.previewQuality == i) { AppSettings.changePreviewQuality(i) } }
-            }
-            Text(
-                "The size of the pictures in feeds. Lower uses less data and loads faster; Highest is sharpest but slow on mobile data.",
-                Modifier.padding(horizontal = 24.dp, vertical = 6.dp), fontSize = 13.sp, color = Muted,
-            )
-            SwitchRow("Endless scrolling", "Off shows a Load more button at the end of the home feed", AppSettings.endless) {
-                AppSettings.changeEndless(it)
+            Group("Show ratings") {
+                val all = listOf("g" to "General", "s" to "Sensitive", "q" to "Questionable", "e" to "Explicit")
+                all.forEachIndexed { i, (r, label) ->
+                    if (i > 0) Divider()
+                    Toggle(label, null, AppSettings.allows(r)) { AppSettings.toggleRating(r) }
+                }
             }
 
-            SectionHeader("Show ratings")
-            listOf("g" to "General", "s" to "Sensitive", "q" to "Questionable", "e" to "Explicit").forEach { (r, label) ->
-                SwitchRow(label, null, AppSettings.allows(r)) { AppSettings.toggleRating(r) }
+            Group("Slideshow") {
+                Option("Time per image", "Videos play to the end") {
+                    listOf(3, 5, 8, 10, 15).forEach { sec -> Pill("${sec}s", AppSettings.slideSeconds == sec) { AppSettings.changeSlideSeconds(sec) } }
+                }
+                Divider()
+                Toggle("Loop", "Start again from the beginning at the end", AppSettings.slideLoop) { AppSettings.changeSlideLoop(it) }
             }
 
-            SectionHeader("Slideshow")
-            Text("Time per image (videos play to the end)", Modifier.padding(horizontal = 24.dp, vertical = 6.dp), fontSize = 17.sp)
-            Row(Modifier.padding(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(3, 5, 8, 10, 15).forEach { s -> Choice("${s}s", AppSettings.slideSeconds == s) { AppSettings.changeSlideSeconds(s) } }
-            }
-            SwitchRow("Loop", "Start again from the beginning at the end", AppSettings.slideLoop) { AppSettings.changeSlideLoop(it) }
-
-            SectionHeader("Downloads")
-            SwitchRow("Copy to gallery", "Keep new downloads in Pictures/Danbooru (videos: Movies/Danbooru) instead of inside the app", AppSettings.galleryCopy) {
-                AppSettings.changeGalleryCopy(it)
-            }
-            DownloadLimit()
-
-            SectionHeader("Automation")
-            SwitchRow(
-                "Tasker plug-in",
-                "Lets Tasker pull pictures from the app (action Plugin > Danbooru picture). Off = every Tasker request is refused. Pictures go to Pictures/DanbooruTasker.",
-                AppSettings.tasker,
-            ) { AppSettings.changeTasker(it) }
-            if (AppSettings.tasker) {
-                com.rs118.danbooru.tasker.OverlayPermissionRow()
-                com.rs118.danbooru.tasker.BackgroundHelp()
+            Group("Downloads") {
+                Toggle(
+                    "Copy to gallery", "Keep new downloads in Pictures/Danbooru (videos: Movies/Danbooru) instead of inside the app",
+                    AppSettings.galleryCopy,
+                ) { AppSettings.changeGalleryCopy(it) }
+                Divider()
+                Option("Simultaneous downloads", "Extra downloads wait in a queue") {
+                    (1..6).forEach { n -> Pill("$n", AppSettings.maxDownloads == n) { AppSettings.changeMaxDownloads(n); Downloads.pump() } }
+                }
             }
 
-            SectionHeader("Storage")
-            StorageSection()
+            Group("Automation") {
+                Toggle(
+                    "Tasker plug-in", "Lets Tasker pull pictures and open posts. Off = every Tasker request is refused.",
+                    AppSettings.tasker,
+                ) { AppSettings.changeTasker(it) }
+                if (AppSettings.tasker) {
+                    Divider()
+                    NavRow(
+                        "If Tasker does nothing when the app is closed", if (helpOpen) "Tap to hide" else "Battery, autostart and overlay permissions",
+                    ) { helpOpen = !helpOpen }
+                    if (helpOpen) {
+                        com.rs118.danbooru.tasker.OverlayPermissionRow()
+                        com.rs118.danbooru.tasker.BackgroundHelp()
+                    }
+                }
+            }
 
-            SectionHeader("Data")
-            Row(
-                Modifier.fillMaxWidth().clickable {
+            Group("Storage") { StorageSection() }
+
+            Group("Data") {
+                NavRow(
+                    "Clear search history (${history.items.size})", "Also forgets what For You learned from your searches", arrow = false,
+                ) {
                     history.clear()
                     Interests.forgetSearches()
                     Library.toast("Search history cleared")
-                }.padding(horizontal = 24.dp, vertical = 14.dp),
-            ) {
-                Column {
-                    Text("Clear search history (${history.items.size})", fontSize = 17.sp)
-                    Text("Also forgets what For You learned from your searches", fontSize = 13.sp, color = Muted)
                 }
             }
         }
     }
+}
+
+/** A titled card holding related settings. */
+@Composable
+private fun Group(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 18.dp)) {
+        Text(title, Modifier.padding(start = 8.dp, bottom = 8.dp), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Muted)
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(PinGray), content = content)
+    }
+}
+
+@Composable
+private fun Divider() {
+    HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = Muted.copy(alpha = 0.2f))
+}
+
+/** A setting with a switch; the whole line can be tapped. */
+@Composable
+private fun Toggle(title: String, desc: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable { onChange(!checked) }.padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(title, fontSize = 16.sp)
+            if (desc != null) Text(desc, fontSize = 13.sp, color = Muted)
+        }
+        Switch(checked = checked, onCheckedChange = onChange)
+    }
+}
+
+/** A line that opens something (with an arrow), or runs an action (without). */
+@Composable
+private fun NavRow(title: String, desc: String?, arrow: Boolean = true, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(title, fontSize = 16.sp)
+            if (desc != null) Text(desc, fontSize = 13.sp, color = Muted)
+        }
+        if (arrow) Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
+    }
+}
+
+/** A setting with a few choices under its name. */
+@Composable
+private fun Option(title: String, desc: String? = null, choices: @Composable () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+        Text(title, fontSize = 16.sp)
+        if (desc != null) Text(desc, fontSize = 13.sp, color = Muted)
+        Row(
+            Modifier.padding(top = 10.dp).horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) { choices() }
+    }
+}
+
+/** One choice; stands out from the card it sits on. */
+@Composable
+private fun Pill(label: String, selected: Boolean, onClick: () -> Unit) {
+    Text(
+        label,
+        color = if (selected) OnAccent else TextColor,
+        fontWeight = FontWeight.Medium,
+        modifier = Modifier.clip(RoundedCornerShape(20.dp))
+            .background(if (selected) PinRed else TextColor.copy(alpha = 0.1f))
+            .clickable(onClick = onClick).padding(horizontal = 18.dp, vertical = 8.dp),
+    )
 }
 
 /** Space used by the images inside the app, and the button that frees what the gallery already has. */
@@ -120,8 +197,8 @@ fun SettingsScreen(history: HistoryStore, onBack: () -> Unit, onRecommendations:
 private fun StorageSection() {
     LaunchedEffect(Unit) { Library.refresh() }
     val u = Library.usage
-    Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp)) {
-        Text("Downloads kept in the app", fontSize = 17.sp)
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+        Text("Downloads kept in the app", fontSize = 16.sp)
         Text("${formatBytes(u.appBytes)} · ${itemCount(u.appImages)}", fontSize = 22.sp, fontWeight = FontWeight.Bold)
         Text("${itemCount(u.galleryOnly)} kept only in the gallery", fontSize = 13.sp, color = Muted)
         if (u.missing > 0) {
