@@ -42,7 +42,13 @@ import com.rs118.danbooru.Interests
 import com.rs118.danbooru.Library
 
 @Composable
-fun SettingsScreen(history: HistoryStore, onBack: () -> Unit, onRecommendations: () -> Unit) {
+fun SettingsScreen(history: HistoryStore, onBack: () -> Unit, onRecommendations: () -> Unit, onAbout: () -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val askNotify = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (!granted) Library.toast("Notifications are blocked, so the daily post can't show. Allow them in Android settings.")
+    }
     var helpOpen by remember { mutableStateOf(false) }
     var radialOpen by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().background(AppBackground).statusBarsPadding()) {
@@ -60,6 +66,8 @@ fun SettingsScreen(history: HistoryStore, onBack: () -> Unit, onRecommendations:
                 Option("Preview quality", "Lower uses less data and loads faster. Highest is sharpest but slow on mobile data.") {
                     listOf("Low", "Medium", "High", "Highest").forEachIndexed { i, l -> Pill(l, AppSettings.previewQuality == i) { AppSettings.changePreviewQuality(i) } }
                 }
+                Divider()
+                Toggle("Colour backdrop", "The post page background takes its colour from the picture", AppSettings.colorBackdrop) { AppSettings.changeColorBackdrop(it) }
                 Divider()
                 Toggle("Endless scrolling", "Off shows a Load more button at the end of the home feed", AppSettings.endless) { AppSettings.changeEndless(it) }
             }
@@ -96,6 +104,37 @@ fun SettingsScreen(history: HistoryStore, onBack: () -> Unit, onRecommendations:
                 }
             }
 
+            Group("Daily top post") {
+                Toggle(
+                    "Daily notification", "Every day, a notification with the best post. Tap it to open the post.",
+                    AppSettings.dailyPost,
+                ) { on ->
+                    AppSettings.changeDailyPost(on)
+                    com.rs118.danbooru.DailyPost.reschedule(ctx)
+                    if (on && android.os.Build.VERSION.SDK_INT >= 33) askNotify.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                }
+                if (AppSettings.dailyPost) {
+                    Divider()
+                    val m = AppSettings.dailyMinutes
+                    NavRow("Time", "%d:%02d".format(m / 60, m % 60)) {
+                        android.app.TimePickerDialog(ctx, { _, h, min ->
+                            AppSettings.changeDailyMinutes(h * 60 + min)
+                            com.rs118.danbooru.DailyPost.reschedule(ctx)
+                        }, m / 60, m % 60, true).show()
+                    }
+                    Divider()
+                    Option("Pick from") {
+                        Pill("Top of Danbooru", AppSettings.dailyMode == 0) { AppSettings.changeDailyMode(0) }
+                        Pill("My interests", AppSettings.dailyMode == 1) { AppSettings.changeDailyMode(1) }
+                    }
+                    Divider()
+                    NavRow("Send one now", "To see how it looks", arrow = false) {
+                        com.rs118.danbooru.DailyPost.sendNow(ctx)
+                        Library.toast("It should arrive in a few seconds")
+                    }
+                }
+            }
+
             Group("Automation") {
                 Toggle(
                     "Tasker plug-in", "Lets Tasker pull pictures and open posts. Off = every Tasker request is refused.",
@@ -114,6 +153,10 @@ fun SettingsScreen(history: HistoryStore, onBack: () -> Unit, onRecommendations:
             }
 
             Group("Storage") { StorageSection() }
+
+            Group("About") {
+                NavRow("About Danbooru", "Version, credits and links", onClick = onAbout)
+            }
 
             Group("Data") {
                 NavRow(

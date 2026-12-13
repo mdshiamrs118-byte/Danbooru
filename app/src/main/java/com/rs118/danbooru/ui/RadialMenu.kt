@@ -41,6 +41,9 @@ import androidx.compose.material.icons.filled.ThumbUp
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Folder
 import com.rs118.danbooru.Collections
+import com.rs118.danbooru.Following
+import androidx.compose.material.icons.outlined.PersonAdd
+import androidx.compose.material.icons.outlined.ImageSearch
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.OpenInBrowser
@@ -103,7 +106,9 @@ enum class RadialAction(val key: String, val label: String) {
     BlockArtist("blockartist", "Block the artist"),
     AddCharacter("addcharacter", "Add character to recommendations"),
     BlockCharacter("blockcharacter", "Block the character"),
-    Collect("collect", "Add to collection");
+    Collect("collect", "Add to collection"),
+    FollowArtist("followartist", "Follow or unfollow the artist"),
+    Similar("similar", "Find similar images");
 
     companion object {
         fun of(key: String) = entries.firstOrNull { it.key == key }
@@ -130,6 +135,8 @@ private fun RadialAction.icon(fav: Boolean, boosted: Boolean): ImageVector = whe
     RadialAction.AddCharacter -> Icons.Outlined.Person
     RadialAction.BlockCharacter -> Icons.Outlined.PersonOff
     RadialAction.Collect -> Icons.Outlined.Folder
+    RadialAction.FollowArtist -> Icons.Outlined.PersonAdd
+    RadialAction.Similar -> Icons.Outlined.ImageSearch
 }
 
 /**
@@ -160,6 +167,7 @@ object Radial {
     var onSlideshow: (Post) -> Unit = {}
     /** Set by the main screen: opens a search. */
     var onSearch: (String) -> Unit = {}
+    var onSimilar: (Post) -> Unit = {}
 
     val count: Int get() = actions.size
     val ringDp: Float get() = if (count <= 7) 112f else 112f + (count - 7) * 14f
@@ -252,6 +260,10 @@ object Radial {
                 Interests.add(it, 4); Library.toast("${it.replace('_', ' ')} added to recommendations")
             }
             RadialAction.Collect -> Collections.pickFor = listOf(p)
+            RadialAction.Similar -> onSimilar(p)
+            RadialAction.FollowArtist -> firstTag(p.artist, "artist")?.let {
+                Library.toast(if (Following.toggle(it)) "Following ${it.replace('_', ' ')}" else "Unfollowed ${it.replace('_', ' ')}")
+            }
             RadialAction.BlockCharacter -> firstTag(p.character, "character")?.let {
                 Blocklist.add(it); Library.toast("${it.replace('_', ' ')} blocked")
             }
@@ -312,9 +324,10 @@ fun RadialSettingsDialog(onClose: () -> Unit) {
 }
 
 @Composable
-fun RadialMenuOverlay(onSlideshow: (Post) -> Unit, onSearch: (String) -> Unit) {
+fun RadialMenuOverlay(onSlideshow: (Post) -> Unit, onSearch: (String) -> Unit, onSimilar: (Post) -> Unit) {
     Radial.onSlideshow = onSlideshow
     Radial.onSearch = onSearch
+    Radial.onSimilar = onSimilar
     Radial.density = LocalDensity.current.density
     // 0 -> 1 opens (a little springy), 1 -> 0 closes
     val open by animateFloatAsState(

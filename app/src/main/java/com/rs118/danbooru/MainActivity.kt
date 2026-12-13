@@ -62,6 +62,9 @@ import com.rs118.danbooru.ui.PostSheet
 import com.rs118.danbooru.ui.RecommendationsScreen
 import com.rs118.danbooru.ui.SavedScreen
 import com.rs118.danbooru.ui.CollectionsScreen
+import com.rs118.danbooru.ui.FollowingScreen
+import com.rs118.danbooru.ui.SimilarScreen
+import com.rs118.danbooru.ui.AboutScreen
 import com.rs118.danbooru.ui.CollectionScreen
 import com.rs118.danbooru.ui.CollectionPicker
 import com.rs118.danbooru.ui.SearchScreen
@@ -83,6 +86,10 @@ class MainActivity : ComponentActivity() {
         i?.removeExtra("open_post")
         // only while the Tasker plug-in is switched on in Settings
         if (id > 0 && AppSettings.tasker) Launch.open(id)
+        // tapped the daily top post notification
+        val daily = i?.getLongExtra("open_daily", 0L) ?: 0L
+        i?.removeExtra("open_daily")
+        if (daily > 0) Launch.open(daily)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -101,6 +108,8 @@ class MainActivity : ComponentActivity() {
         Library.init(this)
         Favorites.init(this)
         Collections.init(this)
+        Following.init(this)
+        DailyPost.ensureScheduled(this)
         val light = SystemBarStyle.light(AColor.TRANSPARENT, AColor.TRANSPARENT)
         enableEdgeToEdge(statusBarStyle = light, navigationBarStyle = light)
         if (savedInstanceState == null) handle(intent)
@@ -121,7 +130,7 @@ data class Open(
 data class Slide(val list: List<Post>, val start: Int, val more: () -> Unit)
 
 /** A page opened on top of the three tabs. */
-private enum class Page { Saved, Collections, Theme, Downloads, Settings, Recommendations, Tags, Login, Backup }
+private enum class Page { About, Saved, Collections, Following, Theme, Downloads, Settings, Recommendations, Tags, Login, Backup }
 
 /**
  * What is on screen above the tabs, bottom to top. Back removes the last one, so it always returns to
@@ -142,6 +151,9 @@ private sealed interface Nav {
 
     /** One collection's posts. */
     class Folder(val name: String) : Nav
+
+    /** Posts that look like one post. */
+    class Similar(val post: Post) : Nav
 }
 
 @Composable
@@ -160,6 +172,7 @@ fun App() {
 
     fun push(page: Page) { nav.add(Nav.Screen(page)) }
     fun openPost(o: Open) { nav.add(Nav.Detail(o)) }
+    fun openSimilar(p: Post) { nav.add(Nav.Similar(p)) }
     fun openForYou() { nav.add(Nav.Feed(FeedViewModel("", true), FeedKind.ForYou)) }
     fun openFavorites() {
         val name = Session.name ?: return
@@ -273,6 +286,7 @@ fun App() {
                 onLogin = { push(Page.Login) },
                 onSaved = { push(Page.Saved) },
                 onCollections = { push(Page.Collections) },
+                onFollowing = { push(Page.Following) },
                 onFolder = { nav.add(Nav.Folder(it)) },
                 onFavorites = { openFavorites() },
                 onDownloading = { push(Page.Downloads) },
@@ -297,17 +311,24 @@ fun App() {
                     is Nav.Screen -> when (n.page) {
                         Page.Saved -> SavedScreen(
                             onBack = { nav.remove(n) },
-                            onOpen = { openPost(Open(it, Library.posts, {})) },
+                            onOpen = { list, p -> openPost(Open(p, list, {})) },
                             onMore = { sheet = it },
                         )
                         Page.Collections -> CollectionsScreen(
                             onBack = { nav.remove(n) },
                             onOpenFolder = { nav.add(Nav.Folder(it)) },
                         )
+                        Page.Following -> FollowingScreen(
+                            onBack = { nav.remove(n) },
+                            onOpen = { list, p -> openPost(Open(p, list, {})) },
+                            onMore = { sheet = it },
+                            onArtist = { openSearch(it, learn = false) },
+                        )
+                        Page.About -> AboutScreen(onBack = { nav.remove(n) })
                         Page.Theme -> ThemeScreen(onBack = { nav.remove(n) })
                         Page.Backup -> BackupScreen(onBack = { nav.remove(n) })
                         Page.Downloads -> DownloadsScreen(onBack = { nav.remove(n) })
-                        Page.Settings -> SettingsScreen(history, onBack = { nav.remove(n) }, onRecommendations = { push(Page.Recommendations) })
+                        Page.Settings -> SettingsScreen(history, onBack = { nav.remove(n) }, onRecommendations = { push(Page.Recommendations) }, onAbout = { push(Page.About) })
                         Page.Recommendations -> RecommendationsScreen(onBack = { nav.remove(n) })
                         Page.Tags -> TagsScreen(
                             tagsVm,
@@ -316,6 +337,12 @@ fun App() {
                         )
                         Page.Login -> LoginScreen(onDone = { nav.remove(n) }, onClose = { nav.remove(n) })
                     }
+                    is Nav.Similar -> SimilarScreen(
+                        post = n.post,
+                        onBack = { nav.remove(n) },
+                        onOpen = { list, p -> openPost(Open(p, list, {})) },
+                        onMore = { sheet = it },
+                    )
                     is Nav.Folder -> CollectionScreen(
                         name = n.name,
                         onBack = { nav.remove(n) },
@@ -380,6 +407,7 @@ fun App() {
                     }
                     is Nav.Feed -> add(n.vm.posts to n.vm::loadMore)
                     is Nav.Folder -> add(Collections.find(n.name)?.posts.orEmpty() to {})
+                    is Nav.Similar -> {}
                     is Nav.Screen -> {}
                 }
             }
@@ -396,12 +424,13 @@ fun App() {
                 post = p,
                 onTag = { openSearch(it) },
                 onSlideshow = { startSlideshow(p) },
+                onSimilar = { openSimilar(p) },
                 onDismiss = { sheet = null },
             )
         }
 
         CollectionPicker()
-        RadialMenuOverlay(onSlideshow = { startSlideshow(it) }, onSearch = { openSearch(it) })
+        RadialMenuOverlay(onSlideshow = { startSlideshow(it) }, onSearch = { openSearch(it) }, onSimilar = { openSimilar(it) })
 
         slide?.let { s -> SlideshowScreen(s.list, s.start, s.more, onClose = { slide = null }) }
 

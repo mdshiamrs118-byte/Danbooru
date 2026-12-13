@@ -58,6 +58,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.animation.core.AnimationVector2D
 import androidx.compose.animation.core.TwoWayConverter
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -124,7 +126,12 @@ fun DetailScreen(
         }
         LaunchedEffect(nearEnd, feed.posts.size) { if (nearEnd) feed.loadMore() }
 
-        Box(Modifier.fillMaxSize().background(AppBackground)) {
+        var tint by remember { mutableStateOf<Color?>(null) }
+        val backdrop by animateColorAsState(
+            if (AppSettings.colorBackdrop && tint != null) lerp(AppBackground, tint!!, 0.3f) else AppBackground,
+            label = "backdrop",
+        )
+        Box(Modifier.fillMaxSize().background(backdrop)) {
             LazyVerticalStaggeredGrid(
                 columns = StaggeredGridCells.Fixed(AppSettings.columns),
                 state = gridState,
@@ -161,6 +168,7 @@ fun DetailScreen(
                                 model = Library.local(post.id) ?: post.detailUrl,
                                 contentDescription = null,
                                 contentScale = ContentScale.Crop,
+                                onSuccess = { s -> if (AppSettings.colorBackdrop) scope.launch { tint = dominantColor(s.result.drawable) } },
                                 modifier = media.clickable { zoom = true },
                             )
                         } else if (!fullscreen) {
@@ -288,3 +296,24 @@ private val OffsetConverter = TwoWayConverter<Offset, AnimationVector2D>(
     convertToVector = { AnimationVector2D(it.x, it.y) },
     convertFromVector = { Offset(it.v1, it.v2) },
 )
+
+/** The main colour of a loaded picture (more saturated pixels count more), or null when it can't be read. */
+private suspend fun dominantColor(d: android.graphics.drawable.Drawable): Color? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+    runCatching {
+        val src = (d as? android.graphics.drawable.BitmapDrawable)?.bitmap ?: return@runCatching null
+        val readable = src.copy(android.graphics.Bitmap.Config.ARGB_8888, false) ?: return@runCatching null
+        val small = android.graphics.Bitmap.createScaledBitmap(readable, 16, 16, true)
+        var r = 0.0; var g = 0.0; var b = 0.0; var total = 0.0
+        val hsv = FloatArray(3)
+        for (y in 0 until 16) for (x in 0 until 16) {
+            val px = small.getPixel(x, y)
+            android.graphics.Color.colorToHSV(px, hsv)
+            val w = 0.15 + hsv[1]
+            r += android.graphics.Color.red(px) * w
+            g += android.graphics.Color.green(px) * w
+            b += android.graphics.Color.blue(px) * w
+            total += w
+        }
+        if (total <= 0.0) null else Color((r / total).toInt(), (g / total).toInt(), (b / total).toInt())
+    }.getOrNull()
+}

@@ -131,11 +131,14 @@ fun CollectionScreen(name: String, onBack: () -> Unit, onOpen: (List<Post>, Post
     var deleting by remember { mutableStateOf(false) }
     val folder = Collections.find(shown)
     val posts = folder?.posts.orEmpty().filter { AppSettings.allows(it.rating) }
+    val view = rememberViewOptions()
+    val entries = view.rememberEntries(posts)
     Column(Modifier.fillMaxSize().background(AppBackground).statusBarsPadding()) {
         TitleBar(shown, onBack) {
             IconButton(onClick = { renaming = true }) { Icon(Icons.Filled.Edit, "Rename") }
             IconButton(onClick = { deleting = true }) { Icon(Icons.Filled.Delete, "Delete collection") }
         }
+        if (posts.isNotEmpty()) ViewBar(view, posts)
         if (posts.isEmpty()) {
             Box(Modifier.fillMaxSize().padding(32.dp), Alignment.Center) {
                 Text("Nothing here yet.", textAlign = TextAlign.Center, color = Muted)
@@ -148,7 +151,7 @@ fun CollectionScreen(name: String, onBack: () -> Unit, onOpen: (List<Post>, Post
                 verticalItemSpacing = Themes.current.gap.dp,
                 modifier = Modifier.fillMaxSize(),
             ) {
-                items(posts, key = { it.id }) { p -> PinCard(p, { onOpen(posts, it) }, onMore) }
+                viewItems(entries) { p -> PinCard(p, { onOpen(view.posts(posts), it) }, onMore) }
             }
         }
     }

@@ -28,6 +28,14 @@ object AppSettings {
         private set
     var slideLoop by mutableStateOf(true)        // restart the slideshow at the end
         private set
+    var colorBackdrop by mutableStateOf(true)    // detail page background takes the picture's colour
+        private set
+    var dailyPost by mutableStateOf(false)       // a notification every day with the best post
+        private set
+    var dailyMinutes by mutableIntStateOf(9 * 60)  // time of day for it, in minutes after midnight
+        private set
+    var dailyMode by mutableIntStateOf(0)        // 0 = top of Danbooru, 1 = from your interests
+        private set
     var galleryCopy by mutableStateOf(true)      // also copy downloads to the phone gallery
         private set
     var learn by mutableStateOf(true)            // learn recommendation tags from favorites, downloads, searches
@@ -60,6 +68,10 @@ object AppSettings {
         slideSeconds = prefs.getInt("slide_seconds", 5)
         slideLoop = prefs.getBoolean("slide_loop", true)
         galleryCopy = prefs.getBoolean("gallery_copy", true)
+        colorBackdrop = prefs.getBoolean("color_backdrop", true)
+        dailyPost = prefs.getBoolean("daily_post", false)
+        dailyMinutes = prefs.getInt("daily_minutes", 9 * 60).coerceIn(0, 24 * 60 - 1)
+        dailyMode = prefs.getInt("daily_mode", 0)
         learn = prefs.getBoolean("learn", true)
         exploreChips = prefs.getBoolean("explore_chips", true)
         useSaved = prefs.getBoolean("use_saved", true)
@@ -99,6 +111,10 @@ object AppSettings {
             .putBoolean("use_search", search).apply()
     }
     fun changeExploreChips(v: Boolean) { exploreChips = v; prefs.edit().putBoolean("explore_chips", v).apply() }
+    fun changeDailyPost(v: Boolean) { dailyPost = v; prefs.edit().putBoolean("daily_post", v).apply() }
+    fun changeDailyMinutes(v: Int) { dailyMinutes = v.coerceIn(0, 24 * 60 - 1); prefs.edit().putInt("daily_minutes", dailyMinutes).apply() }
+    fun changeDailyMode(v: Int) { dailyMode = v; prefs.edit().putInt("daily_mode", v).apply() }
+    fun changeColorBackdrop(v: Boolean) { colorBackdrop = v; prefs.edit().putBoolean("color_backdrop", v).apply() }
     fun changeGalleryCopy(v: Boolean) { galleryCopy = v; prefs.edit().putBoolean("gallery_copy", v).apply() }
 
     /** Turns one rating on/off. At least one rating always stays on. */

@@ -111,6 +111,32 @@ object DanbooruApi {
             .map { Note(it.text("body")) }.filter { it.body.isNotBlank() }
     }
 
+    class Similar(val post: Post, val score: Double?)
+
+    /**
+     * Posts that look like [base] (Danbooru's image match). The Boolean is true for a real image match; when that
+     * isn't available the answer is posts that share the artist and character tags, and it is false.
+     */
+    suspend fun similar(base: Post): Pair<List<Similar>, Boolean> = withContext(Dispatchers.IO) {
+        val matched = runCatching {
+            val url = BASE.toHttpUrl().newBuilder()
+                .addPathSegments("iqdb_queries.json")
+                .addQueryParameter("search[post_id]", base.id.toString())
+                .addQueryParameter("limit", "40")
+                .build()
+            getJson(url).jsonArray.mapNotNull { e ->
+                val o = e as? JsonObject ?: return@mapNotNull null
+                val p = o["post"] as? JsonObject ?: return@mapNotNull null
+                val post = json.decodeFromJsonElement(Post.serializer(), p)
+                Similar(post, (o["score"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toDoubleOrNull())
+            }.filter { it.post.id != base.id }
+        }.getOrNull().orEmpty()
+        if (matched.isNotEmpty()) return@withContext matched to true
+        val tags = (base.artist.tagList().take(1) + base.character.tagList().take(1) + base.copyright.tagList().take(1)).take(2)
+        if (tags.isEmpty()) return@withContext emptyList<Similar>() to false
+        posts(tags.joinToString(" "), 1, 40).filter { it.id != base.id }.map { Similar(it, null) } to false
+    }
+
     /** Tag suggestions for [query] (underscores, no leading '-'). Falls back to prefix match on /tags.json. */
     suspend fun suggest(query: String): List<TagSuggestion> = withContext(Dispatchers.IO) {
         try {

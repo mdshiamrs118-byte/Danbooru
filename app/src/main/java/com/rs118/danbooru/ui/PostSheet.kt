@@ -47,6 +47,10 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Folder
 import com.rs118.danbooru.Collections
+import com.rs118.danbooru.Following
+import androidx.compose.material.icons.outlined.PersonAdd
+import androidx.compose.material.icons.outlined.ImageSearch
+import androidx.compose.material.icons.outlined.PersonRemove
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.LocalOffer
@@ -98,6 +102,7 @@ fun PostSheet(
     post: Post,
     onTag: (String) -> Unit,
     onSlideshow: () -> Unit,
+    onSimilar: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val ctx = LocalContext.current
@@ -161,6 +166,11 @@ fun PostSheet(
                 if (Interests.boostedTags(post.id) != null) Interests.undoSeeMore(post.id)
                 else if (Interests.seeMore(post).isEmpty()) Library.toast("Nothing to learn from this post")
             }
+            post.artist.tagList().firstOrNull()?.let { a ->
+                val on = Following.isFollowing(a)
+                SheetRow(if (on) Icons.Outlined.PersonRemove else Icons.Outlined.PersonAdd, (if (on) "Unfollow " else "Follow ") + a.replace('_', ' ')) { Following.toggle(a) }
+            }
+            SheetRow(Icons.Outlined.ImageSearch, "Find similar images") { onSimilar(); onDismiss() }
             SheetRow(Icons.Outlined.Folder, "Add to collection") { Collections.pickFor = listOf(post); onDismiss() }
             SheetRow(Icons.Outlined.Share, "Share") { Actions.share(ctx, post); onDismiss() }
             if (Library.posts.any { it.id == post.id }) {

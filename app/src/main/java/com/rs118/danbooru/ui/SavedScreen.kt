@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
-import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -33,7 +32,9 @@ import com.rs118.danbooru.Post
 
 /** Saved images. Works fully offline. */
 @Composable
-fun SavedScreen(onBack: () -> Unit, onOpen: (Post) -> Unit, onMore: (Post) -> Unit) {
+fun SavedScreen(onBack: () -> Unit, onOpen: (List<Post>, Post) -> Unit, onMore: (Post) -> Unit) {
+    val view = rememberViewOptions()
+    val entries = view.rememberEntries(Library.posts)
     val grid = rememberLazyStaggeredGridState()
     val toTop = rememberToTop(grid)
     val bars = rememberBars(grid)
@@ -44,6 +45,7 @@ fun SavedScreen(onBack: () -> Unit, onOpen: (Post) -> Unit, onMore: (Post) -> Un
                 Column(Modifier.background(AppBackground).statusBarsPadding()) {
                     TitleBar("Saved", onBack) { Text("${Library.posts.size}", Modifier.padding(end = 16.dp), color = Muted) }
                     GalleryAccessCard()
+                    if (Library.posts.isNotEmpty()) ViewBar(view, Library.posts)
                 }
             }
             if (!Library.loaded) {
@@ -64,7 +66,7 @@ fun SavedScreen(onBack: () -> Unit, onOpen: (Post) -> Unit, onMore: (Post) -> Un
                     verticalItemSpacing = Themes.current.gap.dp,
                     modifier = Modifier.fillMaxSize().nestedScroll(toTop.connection),
                 ) {
-                    items(Library.posts, key = { it.id }) { PinCard(it, onOpen, onMore) }
+                    viewItems(entries) { p -> PinCard(p, { onOpen(view.posts(Library.posts), it) }, onMore) }
                 }
             }
         }

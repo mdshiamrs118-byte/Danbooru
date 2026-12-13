@@ -70,6 +70,7 @@ fun FeedPageScreen(
     val toTop = rememberToTop(grid)
     val bars = rememberBars(grid)
     var adding by remember { mutableStateOf(false) }
+    val view = rememberViewOptions()
     LaunchedEffect(vm.feedVersion) { grid.scrollToItem(0); bars.visible = true }
 
     Box(Modifier.fillMaxSize().background(AppBackground).nestedScroll(bars.connection)) {
@@ -89,9 +90,10 @@ fun FeedPageScreen(
                             onAdd = { adding = true },
                         )
                     }
+                    if (vm.posts.isNotEmpty()) ViewBar(view, vm.posts)
                 }
             }
-            FeedGrid(vm, grid, toTop, onOpen, onMore, bottomPad = 40.dp, Modifier.weight(1f))
+            FeedGrid(vm, grid, toTop, onOpen, onMore, bottomPad = 40.dp, Modifier.weight(1f), view)
         }
         ToTopButton(toTop, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 24.dp))
         if (!bars.visible) StatusScrim(Modifier.align(Alignment.TopStart))

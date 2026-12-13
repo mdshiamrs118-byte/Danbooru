@@ -79,7 +79,7 @@ private val infoKeys = listOf(
 
 @Composable
 fun AccountScreen(
-    onLogin: () -> Unit, onSaved: () -> Unit, onCollections: () -> Unit, onFolder: (String) -> Unit, onFavorites: () -> Unit, onDownloading: () -> Unit, onTheme: () -> Unit,
+    onLogin: () -> Unit, onSaved: () -> Unit, onCollections: () -> Unit, onFollowing: () -> Unit, onFolder: (String) -> Unit, onFavorites: () -> Unit, onDownloading: () -> Unit, onTheme: () -> Unit,
     onSettings: () -> Unit, onBackup: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -162,6 +162,7 @@ fun AccountScreen(
                 if (Collections.folders.size == 1) Spacer(Modifier.weight(1f))
             }
         }
+        FollowingRow(onFollowing)
         CollectionsRow(onCollections)
         DownloadingRow(onDownloading)
         ThemeRow(onTheme)

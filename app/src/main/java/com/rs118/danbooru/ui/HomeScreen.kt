@@ -200,7 +200,9 @@ fun FeedGrid(
     onMore: (Post) -> Unit,
     bottomPad: Dp,
     modifier: Modifier = Modifier,
+    view: ViewOptions? = null,
 ) {
+    val entries = view?.rememberEntries(vm.posts)
     val nearEnd by remember {
         derivedStateOf {
             val info = state.layoutInfo
@@ -230,7 +232,8 @@ fun FeedGrid(
                     )
                 }
             }
-            items(vm.posts, key = { it.id }) { PinCard(it, onOpen, onMore) }
+            if (entries != null) viewItems(entries) { PinCard(it, onOpen, onMore) }
+            else items(vm.posts, key = { it.id }) { PinCard(it, onOpen, onMore) }
             if (vm.tags.startsWith("id:") && vm.posts.isEmpty() && !vm.loading && vm.error == null) {
                 item(span = StaggeredGridItemSpan.FullLine) {
                     Text(
