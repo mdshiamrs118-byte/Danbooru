@@ -137,6 +137,67 @@ object DanbooruApi {
         posts(tags.joinToString(" "), 1, 40).filter { it.id != base.id }.map { Similar(it, null) } to false
     }
 
+    /** Tags that often appear together with [query]; skips meta tags. */
+    suspend fun relatedTags(query: String): List<String> = withContext(Dispatchers.IO) {
+        val url = BASE.toHttpUrl().newBuilder()
+            .addPathSegments("related_tag.json")
+            .addQueryParameter("query", query)
+            .build()
+        val root = getJson(url) as? JsonObject ?: return@withContext emptyList()
+        val arr = (root["related_tags"] ?: root["tags"]) as? kotlinx.serialization.json.JsonArray ?: return@withContext emptyList()
+        arr.mapNotNull { e ->
+            when (e) {
+                is JsonObject -> {
+                    val t = e["tag"] as? JsonObject ?: e
+                    if (t.num("category") == 5L) null else t.text("name").ifBlank { null }
+                }
+                is kotlinx.serialization.json.JsonArray -> (e.firstOrNull() as? kotlinx.serialization.json.JsonPrimitive)?.content
+                else -> null
+            }
+        }
+    }
+
+    /** What the wiki and artist pages say about one tag. Every part may be empty. */
+    class TagAbout(val wiki: String, val otherNames: List<String>, val group: String, val urls: List<String>)
+
+    suspend fun tagAbout(tag: String, category: Int): TagAbout = withContext(Dispatchers.IO) {
+        val names = LinkedHashSet<String>()
+        var wiki = ""
+        runCatching {
+            val u = BASE.toHttpUrl().newBuilder().addPathSegment("wiki_pages").addPathSegment("$tag.json").build()
+            val o = getJson(u) as? JsonObject
+            if (o != null) {
+                wiki = o.text("body")
+                (o["other_names"] as? kotlinx.serialization.json.JsonArray)?.forEach {
+                    (it as? kotlinx.serialization.json.JsonPrimitive)?.content?.let { n -> names.add(n) }
+                }
+            }
+        }
+        var group = ""
+        val urls = ArrayList<String>()
+        if (category == 1) {
+            runCatching {
+                val u = BASE.toHttpUrl().newBuilder().addPathSegments("artists.json")
+                    .addQueryParameter("search[name]", tag).addQueryParameter("limit", "1").build()
+                val o = (getJson(u) as? kotlinx.serialization.json.JsonArray)?.firstOrNull() as? JsonObject
+                if (o != null) {
+                    group = o.text("group_name")
+                    (o["other_names"] as? kotlinx.serialization.json.JsonArray)?.forEach {
+                        (it as? kotlinx.serialization.json.JsonPrimitive)?.content?.let { n -> names.add(n) }
+                    }
+                }
+            }
+            runCatching {
+                val u = BASE.toHttpUrl().newBuilder().addPathSegments("artist_urls.json")
+                    .addQueryParameter("search[artist][name]", tag).addQueryParameter("limit", "20").build()
+                (getJson(u) as? kotlinx.serialization.json.JsonArray)?.mapNotNull { it as? JsonObject }
+                    ?.filter { it["is_active"]?.toString() != "false" }
+                    ?.forEach { o -> o.text("url").takeIf { it.startsWith("http") }?.let { urls.add(it) } }
+            }
+        }
+        TagAbout(wiki, names.toList(), group, urls.distinct())
+    }
+
     /** Tag suggestions for [query] (underscores, no leading '-'). Falls back to prefix match on /tags.json. */
     suspend fun suggest(query: String): List<TagSuggestion> = withContext(Dispatchers.IO) {
         try {

@@ -44,6 +44,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import com.rs118.danbooru.DanbooruApi
+import com.rs118.danbooru.tagList
+import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -98,6 +101,7 @@ fun DetailScreen(
     onOpenPost: (Post) -> Unit,
     onMore: (Post) -> Unit,
     onSwipe: (Int) -> Boolean,
+    onSearchTag: (String) -> Unit,
 ) {
     key(post.id) {
         val ctx = LocalContext.current
@@ -116,6 +120,17 @@ fun DetailScreen(
         val scrolledPast by remember(gridState) { derivedStateOf { gridState.firstVisibleItemIndex > 0 } }
         LaunchedEffect(scrolledPast) { if (scrolledPast) player?.pause() }
 
+        var related by remember { mutableStateOf<List<String>>(emptyList()) }
+        LaunchedEffect(post.id) {
+            val own = (post.artist.tagList() + post.character.tagList() + post.copyright.tagList() + post.general.tagList()).toSet()
+            val seed = post.character.tagList().firstOrNull() ?: post.copyright.tagList().firstOrNull()
+                ?: post.artist.tagList().firstOrNull() ?: post.general.tagList().firstOrNull()
+            if (seed != null) {
+                try { related = DanbooruApi.relatedTags(seed).filter { it !in own }.take(16) }
+                catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                catch (e: Exception) { }
+            }
+        }
         val toTop = rememberToTop(gridState)
         val nearEnd by remember(gridState) {
             derivedStateOf {
@@ -197,6 +212,21 @@ fun DetailScreen(
                         val sub = listOf(post.character, post.copyright).filter { it.isNotBlank() }
                             .joinToString(" · ") { it.split(' ').take(3).joinToString(", ").replace('_', ' ') }
                         if (sub.isNotBlank()) Text(sub, Modifier.padding(horizontal = 12.dp, vertical = 4.dp), color = Muted)
+                        if (related.isNotEmpty()) {
+                            Text("Related tags", Modifier.padding(start = 12.dp, top = 12.dp, bottom = 4.dp), fontSize = 14.sp, color = Muted)
+                            androidx.compose.foundation.lazy.LazyRow(
+                                contentPadding = PaddingValues(horizontal = 12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                items(related, key = { it }) { t ->
+                                    Text(
+                                        t.replace('_', ' '), fontSize = 15.sp, maxLines = 1,
+                                        modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(PinGray)
+                                            .clickable { onSearchTag(t) }.padding(horizontal = 12.dp, vertical = 8.dp),
+                                    )
+                                }
+                            }
+                        }
                         Text("More to explore", Modifier.padding(start = 12.dp, top = 16.dp, bottom = 8.dp), fontSize = 20.sp, fontWeight = FontWeight.Bold)
                     }
                 }

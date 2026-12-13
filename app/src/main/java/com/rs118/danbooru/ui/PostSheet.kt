@@ -50,6 +50,7 @@ import com.rs118.danbooru.Collections
 import com.rs118.danbooru.Following
 import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material.icons.outlined.ImageSearch
+import androidx.compose.material.icons.outlined.TravelExplore
 import androidx.compose.material.icons.outlined.PersonRemove
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
@@ -109,6 +110,7 @@ fun PostSheet(
     var tagsOpen by remember { mutableStateOf(false) }   // main Tags folder: collapsed by default
     var infoOpen by remember { mutableStateOf(false) }
     var talkOpen by remember { mutableStateOf(false) }
+    var elseOpen by remember { mutableStateOf(false) }
     val groups = remember(post.id) {
         listOf(
             TagGroup("Artist", post.artist.tagList(), categoryColor(1), true, 1),
@@ -169,6 +171,26 @@ fun PostSheet(
             post.artist.tagList().firstOrNull()?.let { a ->
                 val on = Following.isFollowing(a)
                 SheetRow(if (on) Icons.Outlined.PersonRemove else Icons.Outlined.PersonAdd, (if (on) "Unfollow " else "Follow ") + a.replace('_', ' ')) { Following.toggle(a) }
+            }
+            val picture = (if (post.isVideo) post.gridUrl else post.largeUrl ?: post.fileUrl ?: post.gridUrl)
+            if (picture != null) {
+                FolderRow(Icons.Outlined.TravelExplore, "Search elsewhere", elseOpen) { elseOpen = !elseOpen }
+                if (elseOpen) {
+                    val enc = android.net.Uri.encode(picture)
+                    listOf(
+                        "SauceNAO" to "https://saucenao.com/search.php?url=$enc",
+                        "Google Lens" to "https://lens.google.com/uploadbyurl?url=$enc",
+                        "Yandex" to "https://yandex.com/images/search?rpt=imageview&url=$enc",
+                        "TinEye" to "https://tineye.com/search?url=$enc",
+                        "Ascii2D" to "https://ascii2d.net/search/url/$enc",
+                        "IQDB" to "https://iqdb.org/?url=$enc",
+                    ).forEach { (name, link) ->
+                        Text(
+                            name, Modifier.fillMaxWidth().clickable { Actions.openUrl(ctx, link) }.padding(start = 68.dp, top = 10.dp, bottom = 10.dp),
+                            fontSize = 16.sp,
+                        )
+                    }
+                }
             }
             SheetRow(Icons.Outlined.ImageSearch, "Find similar images") { onSimilar(); onDismiss() }
             SheetRow(Icons.Outlined.Folder, "Add to collection") { Collections.pickFor = listOf(post); onDismiss() }
@@ -333,7 +355,7 @@ private fun TagSection(g: TagGroup, onTag: (String) -> Unit) {
     }
 }
 
-private fun dtext(s: String): String = s
+internal fun dtext(s: String): String = s
     .replace(Regex("\\[quote\\]", RegexOption.IGNORE_CASE), "> ")
     .replace(Regex("\\[/?[a-z]+(=[^\\]]*)?\\]", RegexOption.IGNORE_CASE), "")
     .replace(Regex("\"([^\"]+)\":\\[?(https?://[^\\s\\]]+)\\]?"), "$1")

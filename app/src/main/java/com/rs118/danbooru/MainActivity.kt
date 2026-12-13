@@ -372,6 +372,7 @@ fun App() {
                             onBack = { nav.remove(n) },
                             onOpenPost = { openPost(Open(it, feed.posts, feed::loadMore)) },
                             onMore = { sheet = it },
+                            onSearchTag = { openSearch(it) },
                             onSwipe = { dir ->
                                 val i = cur.list.indexOfFirst { it.id == post.id }
                                 if (i >= 0 && i >= cur.list.size - 6) cur.more()
