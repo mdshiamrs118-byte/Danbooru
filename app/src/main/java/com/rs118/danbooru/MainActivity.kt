@@ -112,7 +112,7 @@ class MainActivity : ComponentActivity() {
         Following.init(this)
         DailyPost.ensureScheduled(this)
         Cloud.init(this)
-        if (Cloud.pending > 0) Cloud.schedule(false)
+        if (Cloud.pending > 0) Cloud.kick()
         val light = SystemBarStyle.light(AColor.TRANSPARENT, AColor.TRANSPARENT)
         enableEdgeToEdge(statusBarStyle = light, navigationBarStyle = light)
         if (savedInstanceState == null) handle(intent)

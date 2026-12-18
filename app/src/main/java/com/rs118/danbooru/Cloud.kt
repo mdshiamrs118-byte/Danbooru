@@ -17,6 +17,9 @@ import androidx.work.BackoffPolicy
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
@@ -121,7 +124,18 @@ object Cloud {
             queue.add(Item(spooled, name, sub, video))
             save()
         }
-        schedule(false)
+        kick()
+    }
+
+    private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
+    private val uploadLock = kotlinx.coroutines.sync.Mutex()
+
+    /** Uploads right now, from inside the app. Some phones hold background work back for a long time, so this doesn't wait for it. */
+    fun kick() {
+        if (!ready) return
+        scope.launch {
+            if (!uploadAll()) schedule(false)   // failed: try again later in the background
+        }
     }
 
     private fun save() {   // lock held
@@ -146,8 +160,10 @@ object Cloud {
     }
 
     /** Uploads everything in the queue. Returns false when something failed and should be tried again later. */
-    internal suspend fun uploadAll(): Boolean = withContext(Dispatchers.IO) {
-        if (!ready) return@withContext true
+    internal suspend fun uploadAll(): Boolean = withContext(Dispatchers.IO) { uploadLock.withLock { uploadLocked() } }
+
+    private fun uploadLocked(): Boolean {
+        if (!ready) return true
         while (true) {
             val item = synchronized(lock) { queue.firstOrNull() } ?: break
             val f = File(spool, item.file)
@@ -157,14 +173,14 @@ object Cloud {
                 "--contimeout", "30s", "--timeout", "5m"))
             if (r.code != 0) {
                 lastError = r.err.lines().lastOrNull { it.isNotBlank() }?.take(300) ?: "rclone stopped with code ${r.code}"
-                return@withContext false
+                return false
             }
             f.delete()
             synchronized(lock) { queue.remove(item); save() }
             lastError = ""
             lastOk = item.name
         }
-        true
+        return true
     }
 
     /** Drops everything that is waiting (the files are deleted). */

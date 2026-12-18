@@ -241,7 +241,7 @@ fun CloudScreen(onBack: () -> Unit) {
                 if (Cloud.lastOk.isNotBlank()) Text("Last sent: ${Cloud.lastOk}", color = Muted, fontSize = 12.sp)
                 if (Cloud.lastError.isNotBlank()) Text("Last problem: ${Cloud.lastError}", color = PinRed, fontSize = 13.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(onClick = { Cloud.schedule(true); Library.toast("Uploading") }, enabled = Cloud.ready && Cloud.pending > 0) { Text("Upload now") }
+                    TextButton(onClick = { Cloud.kick(); Library.toast("Uploading") }, enabled = Cloud.ready && Cloud.pending > 0) { Text("Upload now") }
                     TextButton(onClick = { Cloud.clearQueue() }, enabled = Cloud.pending > 0) { Text("Clear waiting") }
                 }
                 TextButton(
