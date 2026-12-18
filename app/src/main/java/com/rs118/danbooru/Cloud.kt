@@ -86,11 +86,11 @@ object Cloud {
         }
     }
 
-    fun setEnabled(v: Boolean) { enabled = v; prefs.edit().putBoolean("cloud_on", v).apply(); if (v) schedule(false) }
-    fun setRemote(v: String) { remote = v; prefs.edit().putString("cloud_remote", v).apply() }
-    fun setPictures(v: String) { pictures = clean(v); prefs.edit().putString("cloud_pictures", pictures).apply() }
-    fun setMovies(v: String) { movies = clean(v); prefs.edit().putString("cloud_movies", movies).apply() }
-    fun setWifiOnly(v: Boolean) { wifiOnly = v; prefs.edit().putBoolean("cloud_wifi", v).apply(); schedule(true) }
+    fun changeEnabled(v: Boolean) { enabled = v; prefs.edit().putBoolean("cloud_on", v).apply(); if (v) schedule(false) }
+    fun changeRemote(v: String) { remote = v; prefs.edit().putString("cloud_remote", v).apply() }
+    fun changePictures(v: String) { pictures = clean(v); prefs.edit().putString("cloud_pictures", pictures).apply() }
+    fun changeMovies(v: String) { movies = clean(v); prefs.edit().putString("cloud_movies", movies).apply() }
+    fun changeWifiOnly(v: Boolean) { wifiOnly = v; prefs.edit().putBoolean("cloud_wifi", v).apply(); schedule(true) }
 
     /** A folder path inside the cloud: no leading or trailing slash, no backslashes. Empty means the top. */
     private fun clean(p: String) = p.replace('\\', '/').split('/').map { it.trim() }.filter { it.isNotEmpty() && it != "." && it != ".." }.joinToString("/")
@@ -210,7 +210,7 @@ object Cloud {
 
     suspend fun deleteRemote(name: String) = withContext(Dispatchers.IO) {
         rcloneRun(listOf("config", "delete", name), 60)
-        if (remote == name) { setRemote(""); setEnabled(false) }
+        if (remote == name) { changeRemote(""); changeEnabled(false) }
     }
 
     /** Makes the folder (and so checks that the account works). Null when fine, else the reason. */

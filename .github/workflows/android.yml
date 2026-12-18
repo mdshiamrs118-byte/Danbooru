@@ -21,7 +21,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: app/src/main/jniLibs
-          key: rclone-1.68.0-api26-${{ hashFiles('scripts/build-rclone.sh') }}
+          key: rclone-1.68.0-api26-strip-${{ hashFiles('scripts/build-rclone.sh') }}
       - name: Build rclone
         if: steps.rclonecache.outputs.cache-hit != 'true'
         run: bash scripts/build-rclone.sh

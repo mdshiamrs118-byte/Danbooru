@@ -41,7 +41,7 @@ for abi in $ABIS; do
   GOOS=android CGO_ENABLED=1 CC="$CC" CC_FOR_TARGET="$CC" \
   CGO_LDFLAGS="-fuse-ld=lld -Wl,--hash-style=both -s" \
   go build -tags 'android noselfupdate' -trimpath \
-    -ldflags "-buildid= -X github.com/rclone/rclone/fs.Version=${RCLONE_VERSION}-danbooru" \
+    -ldflags "-s -w -buildid= -X github.com/rclone/rclone/fs.Version=${RCLONE_VERSION}-danbooru" \
     -o "$out" github.com/rclone/rclone
   ls -l "$out"
 done

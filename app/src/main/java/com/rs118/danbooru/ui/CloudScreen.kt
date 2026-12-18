@@ -126,7 +126,7 @@ fun CloudScreen(onBack: () -> Unit) {
                         )
                     }
                     Switch(Cloud.enabled, { on ->
-                        if (on && Cloud.remote.isBlank()) Library.toast("Add an account and choose it first") else Cloud.setEnabled(on)
+                        if (on && Cloud.remote.isBlank()) Library.toast("Add an account and choose it first") else Cloud.changeEnabled(on)
                     })
                 }
             }
@@ -135,8 +135,8 @@ fun CloudScreen(onBack: () -> Unit) {
             Card {
                 if (remotes.isEmpty()) Text("No accounts yet.", color = Muted, fontSize = 14.sp)
                 remotes.forEach { (name, type) ->
-                    Row(Modifier.fillMaxWidth().clickable { Cloud.setRemote(name) }, verticalAlignment = Alignment.CenterVertically) {
-                        RadioButton(Cloud.remote == name, { Cloud.setRemote(name) })
+                    Row(Modifier.fillMaxWidth().clickable { Cloud.changeRemote(name) }, verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(Cloud.remote == name, { Cloud.changeRemote(name) })
                         Column(Modifier.weight(1f)) {
                             Text(name, fontSize = 16.sp)
                             Text(cloudTypes.firstOrNull { it.type == type }?.title ?: type, color = Muted, fontSize = 12.sp)
@@ -153,16 +153,16 @@ fun CloudScreen(onBack: () -> Unit) {
                 var pics by remember(Cloud.pictures) { mutableStateOf(Cloud.pictures) }
                 var movs by remember(Cloud.movies) { mutableStateOf(Cloud.movies) }
                 OutlinedTextField(
-                    pics, { pics = it; Cloud.setPictures(it) }, singleLine = true, label = { Text("Pictures folder") },
+                    pics, { pics = it; Cloud.changePictures(it) }, singleLine = true, label = { Text("Pictures folder") },
                     supportingText = { Text(if (Cloud.remote.isBlank()) "Choose an account first" else Cloud.target(false)) },
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                 )
                 OutlinedTextField(
-                    movs, { movs = it; Cloud.setMovies(it) }, singleLine = true, label = { Text("Videos folder") },
+                    movs, { movs = it; Cloud.changeMovies(it) }, singleLine = true, label = { Text("Videos folder") },
                     supportingText = { Text(if (Cloud.remote.isBlank()) "Choose an account first" else Cloud.target(true)) },
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                 )
-                TextButton(onClick = { Cloud.setPictures(Cloud.DEFAULT_PICTURES); Cloud.setMovies(Cloud.DEFAULT_MOVIES) }) {
+                TextButton(onClick = { Cloud.changePictures(Cloud.DEFAULT_PICTURES); Cloud.changeMovies(Cloud.DEFAULT_MOVIES) }) {
                     Text("Use ${Cloud.DEFAULT_PICTURES} and ${Cloud.DEFAULT_MOVIES}")
                 }
                 Text("Collections get their own folder inside these.", color = Muted, fontSize = 12.sp)
@@ -172,7 +172,7 @@ fun CloudScreen(onBack: () -> Unit) {
             Card {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Only on Wi-Fi", Modifier.weight(1f), fontSize = 16.sp)
-                    Switch(Cloud.wifiOnly, { Cloud.setWifiOnly(it) })
+                    Switch(Cloud.wifiOnly, { Cloud.changeWifiOnly(it) })
                 }
                 Text(
                     if (Cloud.pending == 0) "Nothing waiting." else "${Cloud.pending} waiting to upload",
@@ -215,7 +215,7 @@ fun CloudScreen(onBack: () -> Unit) {
     if (adding) AddAccountDialog(taken = remotes.keys, onClose = { adding = false }, onDone = { name ->
         adding = false
         reload()
-        if (Cloud.remote.isBlank()) Cloud.setRemote(name)
+        if (Cloud.remote.isBlank()) Cloud.changeRemote(name)
     })
 }
 
