@@ -108,7 +108,7 @@ fun SettingsScreen(history: HistoryStore, onBack: () -> Unit, onRecommendations:
             Group("Cloud storage") {
                 NavRow(
                     "Cloud storage",
-                    if (Cloud.ready) "Uploading to ${Cloud.remote}" else "Send your downloads to Google Drive, Dropbox and more",
+                    if (Cloud.ready) "Uploading to ${Cloud.remote}" else "Optional: download a small add-on to send saves to Google Drive, Dropbox and more",
                     onClick = onCloud,
                 )
             }

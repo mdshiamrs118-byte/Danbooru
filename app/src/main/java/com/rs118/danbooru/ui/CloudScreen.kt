@@ -1,5 +1,9 @@
 package com.rs118.danbooru.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -98,7 +102,31 @@ fun CloudScreen(onBack: () -> Unit) {
     var deleting by remember { mutableStateOf<String?>(null) }
     var testing by remember { mutableStateOf(false) }
     var testResult by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var engineError by remember { mutableStateOf<String?>(null) }
+    var showAddress by remember { mutableStateOf(false) }
+    var addressText by remember { mutableStateOf(Cloud.engineUrl) }
+    var engineVersion by remember { mutableStateOf<String?>(null) }
+    var confirmRemove by remember { mutableStateOf(false) }
     fun reload() { scope.launch { remotes = Cloud.remotes() } }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            busy = true; engineError = null
+            scope.launch {
+                engineError = Cloud.installEngine(uri)
+                busy = false
+                if (engineError == null) reload()
+            }
+        }
+    }
+    LaunchedEffect(Cloud.installed) { engineVersion = Cloud.engineVersion() }
+    if (confirmRemove) AlertDialog(
+        onDismissRequest = { confirmRemove = false },
+        title = { Text("Remove the engine?") },
+        text = { Text("Uploading stops and about 30 MB is freed. Your accounts stay set up; download the engine again to use them.") },
+        confirmButton = { TextButton({ Cloud.removeEngine(); confirmRemove = false }) { Text("Remove") } },
+        dismissButton = { TextButton({ confirmRemove = false }) { Text("Cancel") } },
+    )
     LaunchedEffect(Unit) { if (Cloud.available) remotes = Cloud.remotes() }
 
     Column(Modifier.fillMaxSize().background(AppBackground).statusBarsPadding()) {
@@ -106,14 +134,46 @@ fun CloudScreen(onBack: () -> Unit) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)) {
             if (!Cloud.available) {
                 Card {
-                    Text("Not in this build", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                    Text("Cloud engine not installed", fontWeight = FontWeight.Bold, fontSize = 17.sp)
                     Text(
-                        "The cloud engine (rclone) is built by the GitHub workflow. This APK was built without it. " +
-                            "Build it with the workflow in the project, which runs scripts/build-rclone.sh first.",
+                        "Cloud storage is optional. It needs a helper program (rclone, about 30 MB) that isn't part of the app. " +
+                            "Download it once to turn cloud storage on. You can remove it again at any time.",
                         Modifier.padding(top = 6.dp), color = Muted, fontSize = 14.sp,
                     )
+                    val p = Cloud.engineProgress
+                    if (busy) {
+                        Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (p > 0f) CircularProgressIndicator(progress = { p }, Modifier.size(22.dp), strokeWidth = 2.dp)
+                            else CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+                            Text(if (p > 0f) "  Downloading ${(p * 100).toInt()}%" else "  Working…", Modifier.padding(start = 8.dp), fontSize = 14.sp)
+                        }
+                    } else {
+                        TextButton({
+                            busy = true; engineError = null
+                            scope.launch {
+                                engineError = Cloud.downloadEngine()
+                                busy = false
+                                if (engineError == null) reload()
+                            }
+                        }) { Text("Download the engine") }
+                        TextButton({ picker.launch(arrayOf("*/*")) }) { Text("Install from a file") }
+                        TextButton({ showAddress = !showAddress }) { Text("Download address") }
+                    }
+                    if (showAddress && !busy) {
+                        OutlinedTextField(
+                            addressText, { addressText = it; Cloud.engineUrl = it },
+                            Modifier.fillMaxWidth().padding(top = 6.dp), label = { Text("Folder with ${Cloud.engineName}") },
+                            singleLine = true,
+                        )
+                    }
+                    engineError?.let { Text(it, Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }
                 }
                 return@Column
+            }
+            Card {
+                Text("Cloud engine", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                Text(engineVersion ?: "rclone installed", color = Muted, fontSize = 13.sp)
+                TextButton({ confirmRemove = true }) { Text("Remove the engine") }
             }
 
             Card {

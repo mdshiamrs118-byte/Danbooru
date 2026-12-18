@@ -6,6 +6,8 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write      # to publish the cloud engine as a release file
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -20,11 +22,21 @@ jobs:
       - id: rclonecache
         uses: actions/cache@v4
         with:
-          path: app/src/main/jniLibs
-          key: rclone-1.68.0-api26-strip-${{ hashFiles('scripts/build-rclone.sh') }}
+          path: build/rclone-out
+          key: rclone-1.68.0-api26-out-${{ hashFiles('scripts/build-rclone.sh') }}
       - name: Build rclone
         if: steps.rclonecache.outputs.cache-hit != 'true'
         run: bash scripts/build-rclone.sh
+      # The engine is not inside the APK. The app downloads it from this release when cloud storage is switched on.
+      - name: Publish the cloud engine
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "${{ steps.rclonecache.outputs.cache-hit }}" != "true" ] || ! gh release view rclone-engine >/dev/null 2>&1; then
+            gh release view rclone-engine >/dev/null 2>&1 || gh release create rclone-engine \
+              --title "Cloud engine (rclone)" --notes "Downloaded by the app when cloud storage is switched on. Built by the workflow."
+            gh release upload rclone-engine build/rclone-out/* --clobber
+          fi
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.9

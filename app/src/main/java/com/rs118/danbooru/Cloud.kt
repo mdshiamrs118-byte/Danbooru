@@ -28,7 +28,7 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Cloud storage: every download is also uploaded to a cloud account, with the same program Round Sync uses (rclone).
- * rclone is built for Android by the GitHub workflow and shipped as librclone.so.
+ * rclone is built for Android by the GitHub workflow, published as a release file, and downloaded by the app on demand.
  */
 object Cloud {
     const val DEFAULT_PICTURES = "Pictures/Danbooru"
@@ -63,17 +63,23 @@ object Cloud {
 
     private val spool get() = File(app.filesDir, "cloud_spool").apply { mkdirs() }
     private val queueFile get() = File(spool, "queue.json")
-    private val binary get() = File(app.applicationInfo.nativeLibraryDir, "librclone.so")
+    private val binary get() = File(File(app.filesDir, "engine"), "rclone")
     private val config get() = File(app.filesDir, "rclone.conf")
 
-    /** False when this build has no rclone inside. */
-    val available: Boolean get() = ::app.isInitialized && binary.exists()
+    /** True once the engine (rclone) has been downloaded or installed. */
+    var installed by mutableStateOf(false)
+        private set
+    /** 0..1 while the engine downloads, -1 otherwise. */
+    var engineProgress by mutableStateOf(-1f)
+        private set
+    val available: Boolean get() = installed && ::app.isInitialized && binary.exists()
     val ready: Boolean get() = available && enabled && remote.isNotBlank()
 
     fun init(ctx: Context) {
         if (::app.isInitialized) return
         app = ctx.applicationContext
         prefs = app.getSharedPreferences("danbooru", Context.MODE_PRIVATE)
+        installed = binary.let { it.exists() && it.length() > 1_000_000 }
         enabled = prefs.getBoolean("cloud_on", false)
         remote = prefs.getString("cloud_remote", "").orEmpty()
         pictures = prefs.getString("cloud_pictures", DEFAULT_PICTURES).orEmpty()
@@ -174,11 +180,100 @@ object Cloud {
 
     class Result(val code: Int, val out: String, val err: String)
 
-    private fun command(args: List<String>): List<String> = listOf(binary.path, "--config", config.path) + args
+    // Android 10+ does not let an app run a program from its own storage directly, but the system loader can load it
+    private val loader: String get() = if (android.os.Process.is64Bit()) "/system/bin/linker64" else "/system/bin/linker"
+
+    private fun command(args: List<String>): List<String> = listOf(loader, binary.path, "--config", config.path) + args
+
+    /** Which file of the release suits this phone. */
+    val engineName: String get() = if (android.os.Process.is64Bit()) "rclone-arm64-v8a" else "rclone-armeabi-v7a"
+
+    const val DEFAULT_ENGINE_URL = "https://github.com/mdshiamrs118-byte/Danbooru/releases/download/rclone-engine/"
+
+    var engineUrl: String
+        get() = prefs.getString("cloud_engine_url", DEFAULT_ENGINE_URL).orEmpty().ifBlank { DEFAULT_ENGINE_URL }
+        set(v) { prefs.edit().putString("cloud_engine_url", v.trim()).apply() }
+
+    private fun looksLikeProgram(f: File): Boolean = f.length() > 1_000_000 &&
+        runCatching { f.inputStream().use { i -> ByteArray(4).also { i.read(it) } } }.getOrNull()
+            ?.contentEquals(byteArrayOf(0x7f, 'E'.code.toByte(), 'L'.code.toByte(), 'F'.code.toByte())) == true
+
+    /** Runs the new file once to be sure this phone can use it. Null when fine, else the reason. */
+    private fun check(): String? {
+        val r = rcloneRun(listOf("version"), 60)
+        return if (r.code == 0 && r.out.contains("rclone")) null
+        else "This phone can't run the engine: " + (r.err.lines().lastOrNull { it.isNotBlank() } ?: "code ${r.code}")
+    }
+
+    private fun finishInstall(tmp: File): String? {
+        if (!looksLikeProgram(tmp)) { tmp.delete(); return "That isn't the cloud engine for Android" }
+        val dir = binary.parentFile!!.apply { mkdirs() }
+        val target = binary
+        target.delete()
+        if (!tmp.renameTo(target)) { tmp.copyTo(target, overwrite = true); tmp.delete() }
+        target.setReadable(true, false); target.setExecutable(true, false)
+        installed = true
+        val problem = check()
+        if (problem != null) { removeEngine(); return problem }
+        return null
+    }
+
+    /** Downloads the engine for this phone from [engineUrl] and checks it. Null when fine, else the reason. */
+    suspend fun downloadEngine(): String? = withContext(Dispatchers.IO) {
+        val dir = File(app.filesDir, "engine").apply { mkdirs() }
+        val tmp = File(dir, "download.part")
+        try {
+            engineProgress = 0f
+            val base = engineUrl.let { if (it.endsWith("/")) it else "$it/" }
+            val wanted = runCatching { DanbooruApi.fetchText(base + engineName + ".sha256").trim().lowercase().take(64) }.getOrNull()
+            DanbooruApi.download(base + engineName, tmp, 0) { done, total ->
+                engineProgress = if (total > 0) (done.toFloat() / total).coerceIn(0f, 1f) else 0f
+            }
+            if (wanted != null && wanted.length == 64) {
+                val md = java.security.MessageDigest.getInstance("SHA-256")
+                tmp.inputStream().use { i -> val buf = ByteArray(65536); while (true) { val n = i.read(buf); if (n < 0) break; md.update(buf, 0, n) } }
+                val got = md.digest().joinToString("") { "%02x".format(it) }
+                if (got != wanted) { tmp.delete(); return@withContext "The download is damaged. Try again." }
+            }
+            finishInstall(tmp)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            tmp.delete(); throw e
+        } catch (e: Exception) {
+            tmp.delete()
+            "Couldn't download it (${e.message}). If the project is private, use \"Install from a file\"."
+        } finally {
+            engineProgress = -1f
+        }
+    }
+
+    /** Installs the engine from a file the user picked. Null when fine, else the reason. */
+    suspend fun installEngine(uri: Uri): String? = withContext(Dispatchers.IO) {
+        val dir = File(app.filesDir, "engine").apply { mkdirs() }
+        val tmp = File(dir, "download.part")
+        try {
+            app.contentResolver.openInputStream(uri)?.use { i -> tmp.outputStream().use { o -> i.copyTo(o) } } ?: return@withContext "Couldn't open that file"
+            finishInstall(tmp)
+        } catch (e: Exception) {
+            tmp.delete(); "Couldn't read that file (${e.message})"
+        }
+    }
+
+    /** The installed engine's version line, or null. */
+    suspend fun engineVersion(): String? = withContext(Dispatchers.IO) {
+        if (!available) return@withContext null
+        rcloneRun(listOf("version"), 30).out.lines().firstOrNull { it.isNotBlank() }
+    }
+
+    /** Deletes the engine and switches uploading off. Accounts stay set up. */
+    fun removeEngine() {
+        File(app.filesDir, "engine").deleteRecursively()
+        installed = false
+        changeEnabled(false)
+    }
 
     /** Runs rclone to the end. Output is read on the way so a full pipe can't stop it. */
     fun rcloneRun(args: List<String>, timeoutSec: Long = 600): Result {
-        if (!available) return Result(-1, "", "This build has no cloud engine")
+        if (!available) return Result(-1, "", "The cloud engine is not installed")
         return try {
             val pb = ProcessBuilder(command(args))
             pb.environment()["TMPDIR"] = app.cacheDir.absolutePath
@@ -227,7 +322,7 @@ object Cloud {
      */
     suspend fun createRemote(name: String, type: String, options: List<Pair<String, String>>, onWaiting: () -> Unit): String? =
         withContext(Dispatchers.IO) {
-            if (!available) return@withContext "This build has no cloud engine"
+            if (!available) return@withContext "The cloud engine is not installed"
             // only one sign-in can use the local port at a time
             rclonePid?.destroy()
             val args = buildList {

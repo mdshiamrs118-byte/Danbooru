@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Builds the rclone program for Android and puts it where the app packages it:
-#   app/src/main/jniLibs/<abi>/librclone.so
+#   build/rclone-out/rclone-<abi>   (+ a .sha256 file next to each)
+# These are NOT packaged in the APK: the workflow publishes them as release assets and the app downloads
+# the one for the phone when you choose to use cloud storage.
 # Same method as Round Sync (https://github.com/newhinton/Round-Sync): rclone is cross-compiled with
 # the Android NDK's clang. Needs Go (1.23+) and the Android NDK (ANDROID_NDK_HOME).
 set -euo pipefail
@@ -35,7 +37,7 @@ for abi in $ABIS; do
     x86)         export GOARCH=386; unset GOARM; CC="$TOOLS/i686-linux-android${API}-clang" ;;
     *) echo "unknown ABI $abi" >&2; exit 1 ;;
   esac
-  out="$ROOT/app/src/main/jniLibs/$abi/librclone.so"
+  out="$ROOT/build/rclone-out/rclone-$abi"
   mkdir -p "$(dirname "$out")"
   echo "Building rclone for $abi"
   GOOS=android CGO_ENABLED=1 CC="$CC" CC_FOR_TARGET="$CC" \
@@ -44,4 +46,5 @@ for abi in $ABIS; do
     -ldflags "-s -w -buildid= -X github.com/rclone/rclone/fs.Version=${RCLONE_VERSION}-danbooru" \
     -o "$out" github.com/rclone/rclone
   ls -l "$out"
+  (cd "$(dirname "$out")" && sha256sum "rclone-$abi" | cut -d" " -f1 > "rclone-$abi.sha256")
 done

@@ -263,6 +263,14 @@ object DanbooruApi {
         }
     }
 
+    /** A small text file from any address. */
+    suspend fun fetchText(url: String): String = withContext(Dispatchers.IO) {
+        client.newCall(Request.Builder().url(url).build()).execute().use { r ->
+            if (!r.isSuccessful) error("HTTP ${r.code}")
+            r.body!!.string()
+        }
+    }
+
     /** The last security token and whose it is. */
     @Volatile private var token: Pair<Long, String>? = null
 
