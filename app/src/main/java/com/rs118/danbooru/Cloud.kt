@@ -58,6 +58,9 @@ object Cloud {
         private set
     var wifiOnly by mutableStateOf(false)
         private set
+    /** Also keep each download on this phone. Off: downloads go only to the cloud. */
+    var keepLocal by mutableStateOf(false)
+        private set
     /** Files waiting to be uploaded. */
     var pending by mutableIntStateOf(0)
         private set
@@ -88,6 +91,7 @@ object Cloud {
         pictures = prefs.getString("cloud_pictures", DEFAULT_PICTURES).orEmpty()
         movies = prefs.getString("cloud_movies", DEFAULT_MOVIES).orEmpty()
         wifiOnly = prefs.getBoolean("cloud_wifi", false)
+        keepLocal = prefs.getBoolean("cloud_keep", false)
         synchronized(lock) {
             runCatching { json.decodeFromString(ListSerializer(Item.serializer()), queueFile.readText()) }
                 .getOrNull()?.filter { File(spool, it.file).exists() }?.let { queue.addAll(it) }
@@ -96,6 +100,19 @@ object Cloud {
     }
 
     fun changeEnabled(v: Boolean) { enabled = v; prefs.edit().putBoolean("cloud_on", v).apply(); if (v) schedule(false) }
+    fun changeKeepLocal(v: Boolean) { keepLocal = v; prefs.edit().putBoolean("cloud_keep", v).apply() }
+
+    /** True when downloads should go only to the cloud. */
+    val cloudOnly: Boolean get() = ready && !keepLocal
+
+    /** Uploads one file right now and waits. True when it arrived. */
+    fun uploadDirect(src: File, name: String, video: Boolean): Boolean {
+        val r = rcloneRun(listOf("copyto", src.path, target(video) + "/" + name, "--transfers", "1", "--retries", "2",
+            "--low-level-retries", "5", "--contimeout", "30s", "--timeout", "5m"))
+        return if (r.code == 0) { lastError = ""; lastOk = name; true }
+        else { lastError = r.err.lines().lastOrNull { it.isNotBlank() }?.take(300) ?: "rclone stopped with code ${r.code}"; false }
+    }
+
     fun changeRemote(v: String) { remote = v; prefs.edit().putString("cloud_remote", v).apply() }
     fun changePictures(v: String) { pictures = clean(v); prefs.edit().putString("cloud_pictures", pictures).apply() }
     fun changeMovies(v: String) { movies = clean(v); prefs.edit().putString("cloud_movies", movies).apply() }
@@ -115,7 +132,7 @@ object Cloud {
     // ---------------------------------------------------------------- uploading
 
     /** Copies [src] into the upload queue (the original is left alone) and starts uploading. */
-    fun enqueue(src: File, name: String, video: Boolean, sub: String = "") {
+    fun enqueue(src: File, name: String, video: Boolean, sub: String = "", start: Boolean = true) {
         if (!ready || !src.exists()) return
         val spooled = "${System.nanoTime()}-${name}"
         val ok = runCatching { src.copyTo(File(spool, spooled), overwrite = true) }.isSuccess
@@ -124,7 +141,7 @@ object Cloud {
             queue.add(Item(spooled, name, sub, video))
             save()
         }
-        kick()
+        if (start) kick()
     }
 
     private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
@@ -295,6 +312,7 @@ object Cloud {
             pb.environment()["TMPDIR"] = app.cacheDir.absolutePath
             pb.environment()["RCLONE_LOCAL_NO_SET_MODTIME"] = "true"
             pb.environment()["HOME"] = app.filesDir.absolutePath
+            pb.environment()["GOMAXPROCS"] = "2"   // keep the phone responsive while uploading
             val p = pb.start()
             var out = ""
             var err = ""

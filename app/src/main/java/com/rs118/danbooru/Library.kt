@@ -281,7 +281,17 @@ object Library {
                     store.thumb(p.id).delete()     // the video is still saved
                 }
             }
-            if (Cloud.ready) withContext(Dispatchers.IO) { Cloud.enqueue(part, "post-${p.id}.$ext", p.isVideo) }
+            if (Cloud.cloudOnly) {
+                // goes only to the cloud: nothing is kept on the phone
+                val sent = withContext(Dispatchers.IO) { Cloud.uploadDirect(part, "post-${p.id}.$ext", p.isVideo) }
+                if (sent) {
+                    part.delete()
+                    store.thumb(p.id).delete()
+                    return true
+                }
+                toast("Cloud upload failed, saved on the phone instead: ${Cloud.lastError}")
+            }
+            if (Cloud.ready) withContext(Dispatchers.IO) { Cloud.enqueue(part, "post-${p.id}.$ext", p.isVideo, start = false) }
             fileLock.withLock {
                 withContext(Dispatchers.IO) {
                     val img = File(dir, "${p.id}.$ext")
@@ -295,6 +305,7 @@ object Library {
             reload(p.id)
             if (!isSaved(p.id)) posts.add(0, p)
             updateUsage()
+            Cloud.kick()   // only now, so the upload never slows the save
             return true
         } catch (e: CancellationException) {
             part.delete()                 // cancelled: don't leave the half file behind

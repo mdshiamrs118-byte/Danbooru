@@ -191,6 +191,20 @@ fun CloudScreen(onBack: () -> Unit) {
                 }
             }
 
+            Card {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Also keep a copy on this phone", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        Text(
+                            if (Cloud.keepLocal) "Downloads are saved here and sent to the cloud."
+                            else "Downloads go only to the cloud. If an upload fails, the image is saved here instead.",
+                            color = Muted, fontSize = 13.sp,
+                        )
+                    }
+                    Switch(Cloud.keepLocal, { Cloud.changeKeepLocal(it) })
+                }
+            }
+
             Title("Accounts")
             Card {
                 if (remotes.isEmpty()) Text("No accounts yet.", color = Muted, fontSize = 14.sp)
