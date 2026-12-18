@@ -39,6 +39,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.ThumbUp
 import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.Folder
 import com.rs118.danbooru.Collections
 import com.rs118.danbooru.Following
@@ -169,6 +170,47 @@ object Radial {
     var onSearch: (String) -> Unit = {}
     var onSimilar: (Post) -> Unit = {}
 
+    /** True once the second menu (collection, phone, cloud) is open. */
+    var subOpen by mutableStateOf(false)
+        private set
+    const val subHoldMs = 2500L
+    const val subCount = 3
+    val subIcons: List<ImageVector> get() = listOf(Icons.Outlined.Folder, Icons.Outlined.Download, Icons.Outlined.Cloud)
+    val subNames = listOf("Add to a collection", "Download to the phone", "Download to the cloud")
+
+    /** True while the finger is on the main Download icon. */
+    fun onDownloadIcon(): Boolean = active && !subOpen && highlighted().let { it >= 0 && actions[it] == RadialAction.Download }
+
+    fun openSub() { if (onDownloadIcon()) subOpen = true }
+
+    private val downloadIndex: Int get() = actions.indexOf(RadialAction.Download)
+
+    /** Where the three extra icons sit: fanned out beyond the Download icon, away from the middle. */
+    fun subNode(i: Int): Offset {
+        val di = downloadIndex.coerceAtLeast(0)
+        val c = nodeAt(start, dir, di)
+        val out = atan2(c.y - start.y, c.x - start.x).toDouble()
+        val a = out + (i - 1) * 0.95
+        val r = 78f * density
+        var x = c.x + (r * cos(a)).toFloat()
+        var y = c.y + (r * sin(a)).toFloat()
+        val m = (nodeDp / 2 + 8) * density
+        if (size.width > 0) { x = x.coerceIn(m, size.width - m); y = y.coerceIn(m, size.height - m) }
+        return Offset(x, y)
+    }
+
+    /** The extra icon under the finger, or -1. */
+    fun subHighlighted(): Int {
+        if (!subOpen) return -1
+        var best = -1; var bestD = Float.MAX_VALUE
+        for (i in 0 until subCount) {
+            val n = subNode(i)
+            val d = hypot(finger.x - n.x, finger.y - n.y)
+            if (d < bestD) { bestD = d; best = i }
+        }
+        return if (bestD < nodeDp * 0.75f * density) best else -1
+    }
+
     val count: Int get() = actions.size
     val ringDp: Float get() = if (count <= 7) 112f else 112f + (count - 7) * 14f
     const val nodeDp = 50f
@@ -179,10 +221,11 @@ object Radial {
         actions = RadialAction.chosen()
         post = p; start = at; finger = at; cardOrigin = origin; cardWidth = width
         dir = bestDirection(at)
+        subOpen = false
         active = true
     }
     fun move(at: Offset) { finger = at }
-    fun cancel() { active = false }
+    fun cancel() { active = false; subOpen = false }
 
     val origin: Offset get() = start
 
@@ -236,8 +279,15 @@ object Radial {
     /** Finger lifted: runs the highlighted action. */
     fun finish(ctx: Context) {
         val p = post ?: return
-        val i = highlighted()
+        val s = subHighlighted()
+        val i = if (s >= 0) -1 else highlighted()
         active = false
+        subOpen = false
+        when (s) {
+            0 -> { Collections.pickFor = listOf(p); return }
+            1 -> { Library.save(p, "phone"); return }
+            2 -> { Library.save(p, "cloud"); return }
+        }
         if (i < 0) return
         when (actions[i]) {
             RadialAction.Slideshow -> onSlideshow(p)
@@ -335,6 +385,16 @@ fun RadialMenuOverlay(onSlideshow: (Post) -> Unit, onSearch: (String) -> Unit, o
         if (Radial.active) spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMedium) else tween(160),
         label = "radial",
     )
+    // holding on the Download icon for a while opens the second menu
+    val onDl = Radial.onDownloadIcon()
+    androidx.compose.runtime.LaunchedEffect(onDl) {
+        if (onDl) { kotlinx.coroutines.delay(Radial.subHoldMs); Radial.openSub() }
+    }
+    val subOpenAnim by animateFloatAsState(
+        if (Radial.subOpen && Radial.active) 1f else 0f,
+        if (Radial.subOpen) spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMedium) else tween(120),
+        label = "radialSub",
+    )
     val dim by animateFloatAsState(if (Radial.active) 1f else 0f, tween(180), label = "radialDim")
     Box(Modifier.fillMaxSize().onSizeChanged { Radial.size = it }) {
         val p = Radial.post
@@ -358,7 +418,8 @@ fun RadialMenuOverlay(onSlideshow: (Post) -> Unit, onSearch: (String) -> Unit, o
             )
         }
 
-        val hot = if (Radial.active) Radial.highlighted() else -1
+        val subHot = if (Radial.active) Radial.subHighlighted() else -1
+        val hot = if (Radial.active && subHot < 0) Radial.highlighted() else -1
         val from = Radial.origin
         val node = Radial.nodeDp.dp
         val half = with(d) { (Radial.nodeDp / 2).dp.toPx() }
@@ -390,6 +451,32 @@ fun RadialMenuOverlay(onSlideshow: (Post) -> Unit, onSearch: (String) -> Unit, o
                 Icon(
                     icon, names[i], Modifier.size(24.dp),
                     tint = if (on) Color.White else if ((acts[i] == RadialAction.Favorite && fav) || (acts[i] == RadialAction.SeeMore && boosted)) PinRed else Color.Black,
+                )
+            }
+        }
+        // the second menu, fanned out from the Download icon
+        if (subOpenAnim > 0.01f) {
+            val di = Radial.actions.indexOf(RadialAction.Download).coerceAtLeast(0)
+            val dn = Radial.node(di)
+            for (k in 0 until Radial.subCount) {
+                val to = Radial.subNode(k)
+                val on = k == subHot
+                val grow by animateFloatAsState(if (on) 1.3f else 1f, spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMedium), label = "subnode")
+                val x = dn.x + (to.x - dn.x) * subOpenAnim
+                val y = dn.y + (to.y - dn.y) * subOpenAnim
+                Box(
+                    Modifier.offset { IntOffset((x - half).toInt(), (y - half).toInt()) }
+                        .size(node).scale(subOpenAnim.coerceAtLeast(0f) * grow).alpha(subOpenAnim.coerceIn(0f, 1f)).clip(CircleShape)
+                        .background(if (on) PinRed else Color.White)
+                        .border(2.dp, if (on) Color.White else Color.Transparent, CircleShape),
+                    Alignment.Center,
+                ) {
+                    Icon(Radial.subIcons[k], Radial.subNames[k], Modifier.size(24.dp), tint = if (on) Color.White else Color.Black)
+                }
+                if (on) Text(
+                    Radial.subNames[k], color = Color.White, fontSize = 12.sp,
+                    modifier = Modifier.offset { IntOffset((x - half * 2).toInt(), (y + half * 1.1f).toInt()) }.width(node * 2),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 )
             }
         }

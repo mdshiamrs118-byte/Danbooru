@@ -14,7 +14,7 @@ android {
         targetSdk = 34
         // grows with every GitHub build so each APK installs over the previous one
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
-        versionName = "0.1"
+        versionName = rootProject.file("VERSION").readText().trim()
     }
     signingConfigs {
         // Same key on every build, so new APKs update the installed app instead of clashing with it.

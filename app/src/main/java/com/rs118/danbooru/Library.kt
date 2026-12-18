@@ -34,6 +34,8 @@ object Library {
     private val inGallery = mutableStateMapOf<Long, String>() // gallery refs
     private val missing = mutableStateMapOf<Long, Boolean>()  // gallery pictures that were deleted or can't be read
     private val forceGallery = HashSet<Long>()
+    /** Where the next download of a post must go, when not the default: "phone" or "cloud". */
+    private val forceDest = HashMap<Long, String>()
     private val fileLock = Mutex()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
@@ -210,10 +212,15 @@ object Library {
 
     fun toast(msg: String) = Toast.makeText(app, msg, Toast.LENGTH_SHORT).show()
 
-    fun save(p: Post) = whenReady { GalleryPermission.then(app, AppSettings.galleryCopy && !isSaved(p.id)) { download(p) } }
+    /** [dest]: null = the default, "phone" = only on this phone, "cloud" = only in the cloud. */
+    fun save(p: Post, dest: String? = null) {
+        if (dest == "cloud" && !Cloud.ready) { toast("Turn on cloud storage first"); return }
+        if (dest != null) forceDest[p.id] = dest else forceDest.remove(p.id)
+        whenReady { GalleryPermission.then(app, AppSettings.galleryCopy && !isSaved(p.id) && dest != "cloud") { download(p) } }
+    }
 
     private fun download(p: Post) {
-        if (isSaved(p.id)) { popup("Already downloaded"); return }
+        if (isSaved(p.id) && forceDest[p.id] != "cloud") { popup("Already downloaded"); forceDest.remove(p.id); return }
         if (url(p) == null) { toast("No file link for this post"); return }
         val added = enqueue(p) { ok ->
             if (ok) {
@@ -268,7 +275,9 @@ object Library {
         val url = url(p)
         val ext = p.downloadExt
         val part = store.part(p.id)
-        val toGallery = forceGallery.remove(p.id) || AppSettings.galleryCopy
+        val dest = forceDest.remove(p.id)
+        val toGallery = forceGallery.remove(p.id) || (AppSettings.galleryCopy && dest != "cloud")
+        val cloudOnly = dest == "cloud" || (dest == null && Cloud.cloudOnly)
         try {
             if (url == null) return false
             DanbooruApi.download(url, part, if (url == p.fileUrl) p.fileSize else 0, onProgress)
@@ -281,7 +290,7 @@ object Library {
                     store.thumb(p.id).delete()     // the video is still saved
                 }
             }
-            if (Cloud.cloudOnly) {
+            if (cloudOnly) {
                 // goes only to the cloud: nothing is kept on the phone
                 val sent = withContext(Dispatchers.IO) { Cloud.uploadDirect(part, "post-${p.id}.$ext", p.isVideo) }
                 if (sent) {
@@ -291,7 +300,7 @@ object Library {
                 }
                 toast("Cloud upload failed, saved on the phone instead: ${Cloud.lastError}")
             }
-            if (Cloud.ready) withContext(Dispatchers.IO) { Cloud.enqueue(part, "post-${p.id}.$ext", p.isVideo, start = false) }
+            if (dest == null && Cloud.ready) withContext(Dispatchers.IO) { Cloud.enqueue(part, "post-${p.id}.$ext", p.isVideo, start = false) }
             fileLock.withLock {
                 withContext(Dispatchers.IO) {
                     val img = File(dir, "${p.id}.$ext")
@@ -305,7 +314,7 @@ object Library {
             reload(p.id)
             if (!isSaved(p.id)) posts.add(0, p)
             updateUsage()
-            Cloud.kick()   // only now, so the upload never slows the save
+            if (dest == null) Cloud.kick()   // only now, so the upload never slows the save
             return true
         } catch (e: CancellationException) {
             part.delete()                 // cancelled: don't leave the half file behind
