@@ -69,6 +69,7 @@ object Collections {
                     val tmp = File(app.cacheDir, "collect-${p.id}.part")
                     val ok = try {
                         DanbooruApi.download(p.downloadUrl!!, tmp, 0)
+                        if (Cloud.ready) withContext(Dispatchers.IO) { Cloud.enqueue(tmp, "post-${p.id}.${p.downloadExt}", p.isVideo, dirName(name)) }
                         withContext(Dispatchers.IO) { PhoneGallery(app).addTo(tmp, p.id, p.downloadExt, dirName(name)) } != null
                     } catch (e: CancellationException) {
                         throw e

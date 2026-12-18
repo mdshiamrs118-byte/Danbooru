@@ -57,6 +57,7 @@ fun AboutScreen(onBack: () -> Unit) {
             Section("Credits") {
                 Line("Pictures and data come from Danbooru. All images belong to their artists.")
                 Line("This app is not made by or affiliated with Danbooru.")
+                Line("Cloud upload runs rclone (MIT license) and follows the approach of Round Sync (GPL-3.0).")
                 Line("Built with Kotlin, Jetpack Compose, Coil, OkHttp, Media3 and WorkManager.")
             }
         }

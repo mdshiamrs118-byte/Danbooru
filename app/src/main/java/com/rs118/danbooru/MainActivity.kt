@@ -65,6 +65,7 @@ import com.rs118.danbooru.ui.CollectionsScreen
 import com.rs118.danbooru.ui.FollowingScreen
 import com.rs118.danbooru.ui.SimilarScreen
 import com.rs118.danbooru.ui.AboutScreen
+import com.rs118.danbooru.ui.CloudScreen
 import com.rs118.danbooru.ui.CollectionScreen
 import com.rs118.danbooru.ui.CollectionPicker
 import com.rs118.danbooru.ui.SearchScreen
@@ -110,6 +111,8 @@ class MainActivity : ComponentActivity() {
         Collections.init(this)
         Following.init(this)
         DailyPost.ensureScheduled(this)
+        Cloud.init(this)
+        if (Cloud.pending > 0) Cloud.schedule(false)
         val light = SystemBarStyle.light(AColor.TRANSPARENT, AColor.TRANSPARENT)
         enableEdgeToEdge(statusBarStyle = light, navigationBarStyle = light)
         if (savedInstanceState == null) handle(intent)
@@ -130,7 +133,7 @@ data class Open(
 data class Slide(val list: List<Post>, val start: Int, val more: () -> Unit)
 
 /** A page opened on top of the three tabs. */
-private enum class Page { About, Saved, Collections, Following, Theme, Downloads, Settings, Recommendations, Tags, Login, Backup }
+private enum class Page { Cloud, About, Saved, Collections, Following, Theme, Downloads, Settings, Recommendations, Tags, Login, Backup }
 
 /**
  * What is on screen above the tabs, bottom to top. Back removes the last one, so it always returns to
@@ -325,10 +328,11 @@ fun App() {
                             onArtist = { openSearch(it, learn = false) },
                         )
                         Page.About -> AboutScreen(onBack = { nav.remove(n) })
+                        Page.Cloud -> CloudScreen(onBack = { nav.remove(n) })
                         Page.Theme -> ThemeScreen(onBack = { nav.remove(n) })
                         Page.Backup -> BackupScreen(onBack = { nav.remove(n) })
                         Page.Downloads -> DownloadsScreen(onBack = { nav.remove(n) })
-                        Page.Settings -> SettingsScreen(history, onBack = { nav.remove(n) }, onRecommendations = { push(Page.Recommendations) }, onAbout = { push(Page.About) })
+                        Page.Settings -> SettingsScreen(history, onBack = { nav.remove(n) }, onRecommendations = { push(Page.Recommendations) }, onAbout = { push(Page.About) }, onCloud = { push(Page.Cloud) })
                         Page.Recommendations -> RecommendationsScreen(onBack = { nav.remove(n) })
                         Page.Tags -> TagsScreen(
                             tagsVm,

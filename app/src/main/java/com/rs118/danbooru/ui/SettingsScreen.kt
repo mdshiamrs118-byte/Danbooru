@@ -40,9 +40,10 @@ import com.rs118.danbooru.AppSettings
 import com.rs118.danbooru.HistoryStore
 import com.rs118.danbooru.Interests
 import com.rs118.danbooru.Library
+import com.rs118.danbooru.Cloud
 
 @Composable
-fun SettingsScreen(history: HistoryStore, onBack: () -> Unit, onRecommendations: () -> Unit, onAbout: () -> Unit) {
+fun SettingsScreen(history: HistoryStore, onBack: () -> Unit, onRecommendations: () -> Unit, onAbout: () -> Unit, onCloud: () -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val askNotify = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
@@ -102,6 +103,14 @@ fun SettingsScreen(history: HistoryStore, onBack: () -> Unit, onRecommendations:
                 Option("Simultaneous downloads", "Extra downloads wait in a queue") {
                     (1..6).forEach { n -> Pill("$n", AppSettings.maxDownloads == n) { AppSettings.changeMaxDownloads(n); Downloads.pump() } }
                 }
+            }
+
+            Group("Cloud storage") {
+                NavRow(
+                    "Cloud storage",
+                    if (Cloud.ready) "Uploading to ${Cloud.remote}" else "Send your downloads to Google Drive, Dropbox and more",
+                    onClick = onCloud,
+                )
             }
 
             Group("Daily top post") {

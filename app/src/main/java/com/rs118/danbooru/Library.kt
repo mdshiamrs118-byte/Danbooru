@@ -281,6 +281,7 @@ object Library {
                     store.thumb(p.id).delete()     // the video is still saved
                 }
             }
+            if (Cloud.ready) withContext(Dispatchers.IO) { Cloud.enqueue(part, "post-${p.id}.$ext", p.isVideo) }
             fileLock.withLock {
                 withContext(Dispatchers.IO) {
                     val img = File(dir, "${p.id}.$ext")
