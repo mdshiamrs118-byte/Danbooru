@@ -29,6 +29,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import kotlinx.coroutines.launch
+import com.rs118.danbooru.Updater
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,7 +54,9 @@ fun SettingsScreen(history: HistoryStore, onBack: () -> Unit, onRecommendations:
         if (!granted) Library.toast("Notifications are blocked, so the daily post can't show. Allow them in Android settings.")
     }
     var helpOpen by remember { mutableStateOf(false) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     var radialOpen by remember { mutableStateOf(false) }
+    var folderEdit by remember { mutableStateOf<Boolean?>(null) }
     Column(Modifier.fillMaxSize().background(AppBackground).statusBarsPadding()) {
         TitleBar("Settings", onBack)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 48.dp)) {
@@ -85,6 +90,7 @@ fun SettingsScreen(history: HistoryStore, onBack: () -> Unit, onRecommendations:
                 NavRow("Icons of the hold menu", "Choose which icons appear when you hold an image, and their order") { radialOpen = true }
             }
             if (radialOpen) RadialSettingsDialog { radialOpen = false }
+            folderEdit?.let { video -> FolderDialog(video) { folderEdit = null } }
 
             Group("Slideshow") {
                 Option("Time per image", "Videos play to the end") {
@@ -99,6 +105,10 @@ fun SettingsScreen(history: HistoryStore, onBack: () -> Unit, onRecommendations:
                     "Copy to gallery", "Keep new downloads in Pictures/Danbooru (videos: Movies/Danbooru) instead of inside the app",
                     AppSettings.galleryCopy,
                 ) { AppSettings.changeGalleryCopy(it) }
+                Divider()
+                NavRow("Picture folder", AppSettings.pictureFolder) { folderEdit = false }
+                Divider()
+                NavRow("Video folder", AppSettings.videoFolder) { folderEdit = true }
                 Divider()
                 Option("Simultaneous downloads", "Extra downloads wait in a queue") {
                     (1..6).forEach { n -> Pill("$n", AppSettings.maxDownloads == n) { AppSettings.changeMaxDownloads(n); Downloads.pump() } }
@@ -162,6 +172,15 @@ fun SettingsScreen(history: HistoryStore, onBack: () -> Unit, onRecommendations:
             }
 
             Group("Storage") { StorageSection() }
+
+            Group("Updates") {
+                Toggle("Check for updates", "Looks at the Releases page once a day when the app opens", Updater.auto) { Updater.changeAuto(it) }
+                Divider()
+                NavRow(
+                    if (Updater.checking) "Checking…" else "Check now",
+                    Updater.status.ifBlank { "You have version ${Updater.installed}" }, arrow = false,
+                ) { scope.launch { Updater.check() } }
+            }
 
             Group("About") {
                 NavRow("About Danbooru", "Version, credits and links", onClick = onAbout)
@@ -282,5 +301,36 @@ fun Choice(label: String, selected: Boolean, onClick: () -> Unit) {
         fontWeight = FontWeight.Medium,
         modifier = Modifier.clip(RoundedCornerShape(20.dp)).background(if (selected) PinRed else PinGray)
             .clickable(onClick = onClick).padding(horizontal = 18.dp, vertical = 8.dp),
+    )
+}
+
+/** Edits where pictures (or videos) are saved on the phone. */
+@Composable
+private fun FolderDialog(video: Boolean, onClose: () -> Unit) {
+    var text by remember { mutableStateOf(if (video) AppSettings.videoFolder else AppSettings.pictureFolder) }
+    val ok = AppSettings.folderOk(video, text)
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(if (video) "Video folder" else "Picture folder") },
+        text = {
+            Column {
+                Text(
+                    if (video) "Inside the phone storage. Must start with Movies, DCIM or Pictures." else "Inside the phone storage. Must start with Pictures or DCIM.",
+                    fontSize = 13.sp, color = Muted,
+                )
+                androidx.compose.material3.OutlinedTextField(
+                    text, { text = it }, Modifier.fillMaxWidth().padding(top = 8.dp), singleLine = true,
+                    isError = !ok, label = { Text("Folder") },
+                )
+                if (!ok) Text("Android doesn't allow that start.", color = PinRed, fontSize = 12.sp)
+                Text("Images already saved stay where they are.", Modifier.padding(top = 6.dp), fontSize = 12.sp, color = Muted)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { if (video) AppSettings.changeVideoFolder(text) else AppSettings.changePictureFolder(text); onClose() }, enabled = ok) { Text("Save") }
+        },
+        dismissButton = {
+            TextButton(onClick = { text = if (video) "Movies/Danbooru" else "Pictures/Danbooru" }) { Text("Default") }
+        },
     )
 }

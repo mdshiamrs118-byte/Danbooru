@@ -59,7 +59,7 @@ object DanbooruApi {
     class Note(val body: String)
 
     private fun getJson(url: okhttp3.HttpUrl): kotlinx.serialization.json.JsonElement =
-        client.newCall(Request.Builder().url(url).build()).execute().use { r ->
+        client.newCall(Request.Builder().url(url).header("User-Agent", "Danbooru-app").header("Accept", "application/vnd.github+json").build()).execute().use { r ->
             if (!r.isSuccessful) error("HTTP ${r.code}")
             json.parseToJsonElement(r.body!!.string())
         }

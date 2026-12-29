@@ -17,10 +17,13 @@ class PhoneGallery(private val app: Context) : Gallery {
 
     private fun isVideo(ext: String) = ext.lowercase() == "mp4" || ext.lowercase() == "webm"
 
-    private fun folder(video: Boolean): File = File(
-        Environment.getExternalStoragePublicDirectory(if (video) Environment.DIRECTORY_MOVIES else Environment.DIRECTORY_PICTURES),
-        "Danbooru",
-    )
+    /** The chosen folder, like "Pictures/Danbooru". */
+    private fun relative(video: Boolean): String {
+        val f = if (video) AppSettings.videoFolder else AppSettings.pictureFolder
+        return if (AppSettings.folderOk(video, f)) AppSettings.cleanFolder(f) else if (video) "Movies/Danbooru" else "Pictures/Danbooru"
+    }
+
+    private fun folder(video: Boolean): File = File(Environment.getExternalStorageDirectory(), relative(video))
 
     private fun collection(video: Boolean): Uri =
         if (video) MediaStore.Video.Media.EXTERNAL_CONTENT_URI else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
@@ -31,7 +34,8 @@ class PhoneGallery(private val app: Context) : Gallery {
 
     override fun candidates(id: Long): List<String> {
         if (Build.VERSION.SDK_INT < 29) {
-            return listOf(false, true).flatMap { folder(it).listFiles().orEmpty().toList() }
+            return listOf(false, true).flatMap { listOf(folder(it), File(Environment.getExternalStoragePublicDirectory(if (it) Environment.DIRECTORY_MOVIES else Environment.DIRECTORY_PICTURES), "Danbooru")) }
+                .distinct().flatMap { it.listFiles().orEmpty().toList() }
                 .filter { isCopyOf(it.name, id) }.map { Uri.fromFile(it).toString() }
         }
         val out = ArrayList<String>()
@@ -85,7 +89,7 @@ class PhoneGallery(private val app: Context) : Gallery {
         val v = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, name)
             put(MediaStore.MediaColumns.MIME_TYPE, mime)
-            put(MediaStore.MediaColumns.RELATIVE_PATH, (if (video) "Movies/Danbooru" else "Pictures/Danbooru") + extra)
+            put(MediaStore.MediaColumns.RELATIVE_PATH, relative(video) + extra)
         }
         val uri = app.contentResolver.insert(collection(video), v) ?: return null
         return try {

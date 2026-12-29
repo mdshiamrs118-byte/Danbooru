@@ -213,7 +213,7 @@ fun FeedGrid(
     LaunchedEffect(nearEnd, vm.posts.size) { if (nearEnd && AppSettings.endless) vm.loadMore() }
     PullToRefreshBox(
         isRefreshing = vm.refreshing,
-        onRefresh = { Interests.shuffleChips(); vm.refresh() },
+        onRefresh = { Interests.shuffleChips(); view?.reshuffle(); vm.refresh() },
         modifier = modifier,
     ) {
         LazyVerticalStaggeredGrid(

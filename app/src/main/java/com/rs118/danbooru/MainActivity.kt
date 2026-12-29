@@ -112,6 +112,7 @@ class MainActivity : ComponentActivity() {
         Following.init(this)
         DailyPost.ensureScheduled(this)
         Cloud.init(this)
+        Updater.init(this)
         if (Cloud.pending > 0) Cloud.kick()
         val light = SystemBarStyle.light(AColor.TRANSPARENT, AColor.TRANSPARENT)
         enableEdgeToEdge(statusBarStyle = light, navigationBarStyle = light)
@@ -267,6 +268,16 @@ fun App() {
                 !homeAtTop -> homeTop++                           // Home, scrolled down -> back to the top
                 else -> confirmExit = true                        // Home, at the top -> ask before closing
             }
+        }
+        androidx.compose.runtime.LaunchedEffect(Unit) { Updater.checkIfDue() }
+        Updater.available?.takeIf { Updater.showDialog }?.let { r ->
+            AlertDialog(
+                onDismissRequest = { Updater.showDialog = false },
+                title = { Text("Version ${r.version} is available") },
+                text = { Text("You have ${Updater.installed}." + if (r.notes.isNotBlank()) "\n\n" + r.notes.take(400) else "") },
+                confirmButton = { TextButton(onClick = { Updater.showDialog = false; Actions.openUrl(ctx, r.apkUrl ?: r.pageUrl) }) { Text("Download") } },
+                dismissButton = { TextButton(onClick = { Updater.showDialog = false }) { Text("Later") } },
+            )
         }
         if (confirmExit) {
             AlertDialog(

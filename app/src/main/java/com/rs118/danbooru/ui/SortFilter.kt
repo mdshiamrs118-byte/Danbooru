@@ -16,7 +16,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.FilterList
+import androidx.compose.material.icons.outlined.Shuffle
 import androidx.compose.material.icons.outlined.Sort
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -45,13 +47,12 @@ import com.rs118.danbooru.title
 
 enum class SortBy(val label: String) {
     Default("Default order"),
-    Newest("Newest first"),
-    Oldest("Oldest first"),
-    Largest("Largest file first"),
-    Smallest("Smallest file first"),
-    Name("Name (A to Z)"),
+    Date("Date"),
+    Size("Size"),
+    Name("Name"),
     Artist("Group by artist"),
     Character("Group by character"),
+    Random("Random"),
 }
 
 /** A line in a sorted grid: a group title, or a post. */
@@ -63,6 +64,11 @@ sealed interface Entry {
 /** How one page's posts are sorted and filtered. Make one per page with [rememberViewOptions]. */
 class ViewOptions {
     var sort by mutableStateOf(SortBy.Default)
+    /** Turns the order around (oldest first, smallest first, Z to A, fewest first). */
+    var flip by mutableStateOf(false)
+    /** Decides the random order; a new number reshuffles. */
+    var seed by mutableStateOf(System.nanoTime())
+    fun reshuffle() { seed = System.nanoTime() }
     var artists by mutableStateOf(emptySet<String>())
     var characters by mutableStateOf(emptySet<String>())
     var tags by mutableStateOf(emptySet<String>())
@@ -72,7 +78,7 @@ class ViewOptions {
     val filterCount: Int get() = artists.size + characters.size + tags.size
 
     fun clearFilters() { artists = emptySet(); characters = emptySet(); tags = emptySet() }
-    fun reset() { clearFilters(); sort = SortBy.Default }
+    fun reset() { clearFilters(); sort = SortBy.Default; flip = false }
 
     fun matches(p: Post): Boolean {
         if (artists.isNotEmpty() && p.artist.tagList().none { it in artists }) return false
@@ -92,23 +98,30 @@ class ViewOptions {
         val list = if (filtering) all.filter(::matches) else all
         return when (sort) {
             SortBy.Default -> list.map { Entry.Item(it) }
-            SortBy.Newest -> list.sortedByDescending { it.createdAt }.map { Entry.Item(it) }
-            SortBy.Oldest -> list.sortedBy { it.createdAt }.map { Entry.Item(it) }
-            SortBy.Largest -> list.sortedByDescending { it.fileSize }.map { Entry.Item(it) }
-            SortBy.Smallest -> list.sortedBy { it.fileSize }.map { Entry.Item(it) }
-            SortBy.Name -> list.sortedWith(compareBy({ it.title.lowercase() }, { it.id })).map { Entry.Item(it) }
+            SortBy.Date -> list.sortedBy { it.createdAt }.let { if (flip) it else it.asReversed() }.map { Entry.Item(it) }
+            SortBy.Size -> list.sortedBy { it.fileSize }.let { if (flip) it else it.asReversed() }.map { Entry.Item(it) }
+            SortBy.Name -> list.sortedWith(compareBy({ it.title.lowercase() }, { it.id })).let { if (flip) it.asReversed() else it }.map { Entry.Item(it) }
             SortBy.Artist -> grouped(list, "No artist") { it.artist.tagList().firstOrNull() }
             SortBy.Character -> grouped(list, "No character") { it.character.tagList().firstOrNull() }
+            SortBy.Random -> list.shuffled(kotlin.random.Random(seed)).map { Entry.Item(it) }
         }
+    }
+
+    /** What the order is, in words ("Newest first"), following [flip]. */
+    fun describe(s: SortBy = sort): String = when (s) {
+        SortBy.Default -> "The page's own order"
+        SortBy.Date -> if (flip) "Oldest first" else "Newest first"
+        SortBy.Size -> if (flip) "Smallest first" else "Largest first"
+        SortBy.Name -> if (flip) "Z to A" else "A to Z"
+        SortBy.Artist, SortBy.Character -> if (flip) "Fewest images first" else "Most images first"
+        SortBy.Random -> "A new order each time"
     }
 
     private fun grouped(list: List<Post>, none: String, key: (Post) -> String?): List<Entry> {
         val groups = list.groupBy { key(it).orEmpty() }
-        val order = groups.entries.sortedWith(
-            compareBy<Map.Entry<String, List<Post>>> { it.key.isEmpty() }
-                .thenByDescending { it.value.size }
-                .thenBy { it.key },
-        )
+        val named = groups.entries.filter { it.key.isNotEmpty() }
+            .sortedWith(compareByDescending<Map.Entry<String, List<Post>>> { it.value.size }.thenBy { it.key })
+        val order = (if (flip) named.asReversed() else named) + groups.entries.filter { it.key.isEmpty() }   // "none" stays last
         return order.flatMap { (k, ps) ->
             listOf<Entry>(Entry.Header(k.ifEmpty { "-" }, k.replace('_', ' ').ifEmpty { none }, ps.size)) + ps.map { Entry.Item(it) }
         }
@@ -121,7 +134,7 @@ fun rememberViewOptions(): ViewOptions = remember { ViewOptions() }
 /** The entries of [all] for the grid; recomputed when the list, the sort or the filter changes. */
 @Composable
 fun ViewOptions.rememberEntries(all: List<Post>): List<Entry> =
-    remember(all, all.size, sort, artists, characters, tags) { entries(all) }
+    remember(all, all.size, sort, flip, seed, artists, characters, tags) { entries(all) }
 
 /** Adds the posts (and group titles) to a staggered grid. */
 fun LazyStaggeredGridScope.viewItems(entries: List<Entry>, post: @Composable (Post) -> Unit) {
@@ -148,7 +161,7 @@ fun ViewBar(view: ViewOptions, posts: List<Post>, modifier: Modifier = Modifier)
     Row(modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         FilterChip(
             selected = view.sort != SortBy.Default, onClick = { open = true },
-            label = { Text(if (view.sort == SortBy.Default) "Sort" else view.sort.label) },
+            label = { Text(if (view.sort == SortBy.Default) "Sort" else view.sort.label + if (view.flip && view.sort != SortBy.Random) " (flipped)" else "") },
             leadingIcon = { Icon(Icons.Outlined.Sort, null, Modifier.padding(0.dp)) },
         )
         FilterChip(
@@ -156,6 +169,7 @@ fun ViewBar(view: ViewOptions, posts: List<Post>, modifier: Modifier = Modifier)
             label = { Text(if (view.filtering) "Filter (${view.filterCount})" else "Filter") },
             leadingIcon = { Icon(Icons.Outlined.FilterList, null) },
         )
+        if (view.sort == SortBy.Random) IconButton(onClick = { view.reshuffle() }) { Icon(Icons.Outlined.Shuffle, "Shuffle again") }
         if (view.active) TextButton(onClick = { view.reset() }) { Text("Reset") }
     }
     if (open) ViewSheet(view, posts) { open = false }
@@ -188,15 +202,31 @@ private fun ViewSheet(view: ViewOptions, posts: List<Post>, onClose: () -> Unit)
                 }
             }
             when (tab) {
-                Tab.Sort -> LazyColumn(Modifier.heightIn(max = 420.dp)) {
+                Tab.Sort -> LazyColumn(Modifier.heightIn(max = 460.dp)) {
                     items(SortBy.entries.toList(), key = { it.name }) { s ->
                         Row(
                             Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { view.sort = s }.padding(vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             RadioButton(view.sort == s, { view.sort = s })
-                            Text(s.label, fontSize = 16.sp)
+                            Column(Modifier.weight(1f)) {
+                                Text(s.label, fontSize = 16.sp)
+                                if (s != SortBy.Default) Text(view.describe(s), fontSize = 12.sp, color = Muted)
+                            }
                         }
+                    }
+                    item(key = "flip") {
+                        val can = view.sort != SortBy.Default && view.sort != SortBy.Random
+                        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                                Text("Flip the order", fontSize = 16.sp, color = if (can) androidx.compose.ui.graphics.Color.Unspecified else Muted)
+                                Text("Turns the sort around", fontSize = 12.sp, color = Muted)
+                            }
+                            Switch(view.flip, { view.flip = it }, enabled = can)
+                        }
+                    }
+                    item(key = "shuffle") {
+                        if (view.sort == SortBy.Random) TextButton(onClick = { view.reshuffle() }) { Text("Shuffle again") }
                     }
                 }
                 Tab.Artists -> NameList("artists", artistNames, view.artists, query, { query = it }) { view.artists = it }

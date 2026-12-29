@@ -173,7 +173,7 @@ object Radial {
     /** True once the second menu (collection, phone, cloud) is open. */
     var subOpen by mutableStateOf(false)
         private set
-    const val subHoldMs = 2500L
+    const val subHoldMs = 1000L
     const val subCount = 3
     val subIcons: List<ImageVector> get() = listOf(Icons.Outlined.Folder, Icons.Outlined.Download, Icons.Outlined.Cloud)
     val subNames = listOf("Add to a collection", "Download to the phone", "Download to the cloud")

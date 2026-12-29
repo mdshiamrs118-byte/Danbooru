@@ -36,6 +36,9 @@ object AppSettings {
         private set
     var dailyMode by mutableIntStateOf(0)        // 0 = top of Danbooru, 1 = from your interests
         private set
+    /** Where downloads go on the phone (gallery copy), set apart for pictures and videos. */
+    var pictureFolder by mutableStateOf("Pictures/Danbooru")
+    var videoFolder by mutableStateOf("Movies/Danbooru")
     var galleryCopy by mutableStateOf(true)      // also copy downloads to the phone gallery
         private set
     var learn by mutableStateOf(true)            // learn recommendation tags from favorites, downloads, searches
@@ -68,6 +71,8 @@ object AppSettings {
         slideSeconds = prefs.getInt("slide_seconds", 5)
         slideLoop = prefs.getBoolean("slide_loop", true)
         galleryCopy = prefs.getBoolean("gallery_copy", true)
+        pictureFolder = prefs.getString("folder_pictures", null)?.takeIf { it.isNotBlank() } ?: pictureFolder
+        videoFolder = prefs.getString("folder_videos", null)?.takeIf { it.isNotBlank() } ?: videoFolder
         colorBackdrop = prefs.getBoolean("color_backdrop", true)
         dailyPost = prefs.getBoolean("daily_post", false)
         dailyMinutes = prefs.getInt("daily_minutes", 9 * 60).coerceIn(0, 24 * 60 - 1)
@@ -115,6 +120,15 @@ object AppSettings {
     fun changeDailyMinutes(v: Int) { dailyMinutes = v.coerceIn(0, 24 * 60 - 1); prefs.edit().putInt("daily_minutes", dailyMinutes).apply() }
     fun changeDailyMode(v: Int) { dailyMode = v; prefs.edit().putInt("daily_mode", v).apply() }
     fun changeColorBackdrop(v: Boolean) { colorBackdrop = v; prefs.edit().putBoolean("color_backdrop", v).apply() }
+    /** Cleans a folder typed by the user: no slashes at the ends or backslashes. */
+    fun cleanFolder(s: String) = s.replace('\\', '/').split('/').map { it.trim() }.filter { it.isNotEmpty() && it != "." && it != ".." }.joinToString("/")
+    fun changePictureFolder(v: String) { pictureFolder = cleanFolder(v).ifBlank { "Pictures/Danbooru" }; prefs.edit().putString("folder_pictures", pictureFolder).apply() }
+    fun changeVideoFolder(v: String) { videoFolder = cleanFolder(v).ifBlank { "Movies/Danbooru" }; prefs.edit().putString("folder_videos", videoFolder).apply() }
+    /** Android only allows pictures in DCIM or Pictures, and videos also in Movies. */
+    fun folderOk(video: Boolean, f: String): Boolean {
+        val top = cleanFolder(f).substringBefore('/')
+        return top == "DCIM" || top == "Pictures" || (video && top == "Movies")
+    }
     fun changeGalleryCopy(v: Boolean) { galleryCopy = v; prefs.edit().putBoolean("gallery_copy", v).apply() }
 
     /** Turns one rating on/off. At least one rating always stays on. */
