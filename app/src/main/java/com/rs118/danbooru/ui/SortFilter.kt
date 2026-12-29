@@ -128,8 +128,20 @@ class ViewOptions {
     }
 }
 
+/** The sort and filter of every open page, by key, so the image viewer and the slideshow can follow the page's order. */
+object PageViews {
+    private val map = HashMap<String, ViewOptions>()
+    fun of(key: String): ViewOptions = map.getOrPut(key) { ViewOptions() }
+    /** [list] in the order the page shows it (the list itself when nothing is changed). */
+    fun sorted(key: String, list: List<Post>): List<Post> {
+        val v = map[key]
+        return if (v == null || !v.active) list else v.posts(list)
+    }
+}
+
 @Composable
-fun rememberViewOptions(): ViewOptions = remember { ViewOptions() }
+fun rememberViewOptions(key: String? = null): ViewOptions =
+    if (key == null) remember { ViewOptions() } else remember(key) { PageViews.of(key) }
 
 /** The entries of [all] for the grid; recomputed when the list, the sort or the filter changes. */
 @Composable
@@ -157,30 +169,30 @@ fun LazyStaggeredGridScope.viewItems(entries: List<Entry>, post: @Composable (Po
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ViewBar(view: ViewOptions, posts: List<Post>, modifier: Modifier = Modifier) {
-    var open by remember { mutableStateOf(false) }
+    var open by remember { mutableStateOf(0) }   // 0 closed, 1 sort, 2 filter
     Row(modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         FilterChip(
-            selected = view.sort != SortBy.Default, onClick = { open = true },
+            selected = view.sort != SortBy.Default, onClick = { open = 1 },
             label = { Text(if (view.sort == SortBy.Default) "Sort" else view.sort.label + if (view.flip && view.sort != SortBy.Random) " (flipped)" else "") },
             leadingIcon = { Icon(Icons.Outlined.Sort, null, Modifier.padding(0.dp)) },
         )
         FilterChip(
-            selected = view.filtering, onClick = { open = true },
+            selected = view.filtering, onClick = { open = 2 },
             label = { Text(if (view.filtering) "Filter (${view.filterCount})" else "Filter") },
             leadingIcon = { Icon(Icons.Outlined.FilterList, null) },
         )
         if (view.sort == SortBy.Random) IconButton(onClick = { view.reshuffle() }) { Icon(Icons.Outlined.Shuffle, "Shuffle again") }
         if (view.active) TextButton(onClick = { view.reset() }) { Text("Reset") }
     }
-    if (open) ViewSheet(view, posts) { open = false }
+    if (open != 0) ViewSheet(view, posts, sortMode = open == 1) { open = 0 }
 }
 
 private enum class Tab(val label: String) { Sort("Sort"), Artists("Artists"), Characters("Characters"), Tags("Tags") }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ViewSheet(view: ViewOptions, posts: List<Post>, onClose: () -> Unit) {
-    var tab by remember { mutableStateOf(Tab.Sort) }
+private fun ViewSheet(view: ViewOptions, posts: List<Post>, sortMode: Boolean, onClose: () -> Unit) {
+    var tab by remember { mutableStateOf(if (sortMode) Tab.Sort else Tab.Artists) }
     var query by remember { mutableStateOf("") }
     // every name on this page, most common first, with how many posts have it
     val artistNames = remember(posts, posts.size) { counts(posts) { it.artist.tagList() } }
@@ -193,7 +205,7 @@ private fun ViewSheet(view: ViewOptions, posts: List<Post>, onClose: () -> Unit)
     ) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Tab.entries.forEach { t ->
+                if (!sortMode) Tab.entries.filter { it != Tab.Sort }.forEach { t ->
                     val n = when (t) { Tab.Artists -> view.artists.size; Tab.Characters -> view.characters.size; Tab.Tags -> view.tags.size; else -> 0 }
                     FilterChip(
                         selected = tab == t, onClick = { tab = t; query = "" },
@@ -234,7 +246,8 @@ private fun ViewSheet(view: ViewOptions, posts: List<Post>, onClose: () -> Unit)
                 Tab.Tags -> NameList("tags", tagNames, view.tags, query, { query = it }, "Shows posts that have all the chosen tags") { view.tags = it }
             }
             Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                TextButton(onClick = { view.clearFilters() }, enabled = view.filtering) { Text("Clear filters") }
+                if (sortMode) TextButton(onClick = { view.sort = SortBy.Default; view.flip = false }, enabled = view.sort != SortBy.Default) { Text("Reset sort") }
+                else TextButton(onClick = { view.clearFilters() }, enabled = view.filtering) { Text("Clear filters") }
                 TextButton(onClick = onClose) { Text("Done") }
             }
         }

@@ -131,7 +131,7 @@ fun CollectionScreen(name: String, onBack: () -> Unit, onOpen: (List<Post>, Post
     var deleting by remember { mutableStateOf(false) }
     val folder = Collections.find(shown)
     val posts = folder?.posts.orEmpty().filter { AppSettings.allows(it.rating) }
-    val view = rememberViewOptions()
+    val view = rememberViewOptions("folder:$name")
     val entries = view.rememberEntries(posts)
     Column(Modifier.fillMaxSize().background(AppBackground).statusBarsPadding()) {
         TitleBar(shown, onBack) {

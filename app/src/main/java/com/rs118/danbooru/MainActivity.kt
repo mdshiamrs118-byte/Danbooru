@@ -371,7 +371,7 @@ fun App() {
                             kind = n.kind,
                             grid = n.grid,
                             onBack = { nav.remove(n) },
-                            onOpen = { openPost(Open(it, n.vm.posts, n.vm::loadMore)) },
+                            onOpen = { openPost(Open(it, com.rs118.danbooru.ui.PageViews.sorted(com.rs118.danbooru.ui.feedViewKey(n.vm), n.vm.posts), n.vm::loadMore)) },
                             onMore = { sheet = it },
                         )
                     }
@@ -421,14 +421,14 @@ fun App() {
                         add(n.at.list to n.at.more)
                         feeds[n.at.post.id]?.let { f -> add(f.posts to f::loadMore) }
                     }
-                    is Nav.Feed -> add(n.vm.posts to n.vm::loadMore)
-                    is Nav.Folder -> add(Collections.find(n.name)?.posts.orEmpty() to {})
+                    is Nav.Feed -> add(com.rs118.danbooru.ui.PageViews.sorted(com.rs118.danbooru.ui.feedViewKey(n.vm), n.vm.posts) to n.vm::loadMore)
+                    is Nav.Folder -> add(com.rs118.danbooru.ui.PageViews.sorted("folder:${n.name}", Collections.find(n.name)?.posts.orEmpty()) to {})
                     is Nav.Similar -> {}
                     is Nav.Screen -> {}
                 }
             }
             add(vm.posts to vm::loadMore)
-            add(Library.posts to {})
+            add(com.rs118.danbooru.ui.PageViews.sorted("saved", Library.posts) to {})
         }
         val src = sources.firstOrNull { s -> s.first.any { it.id == p.id } }
         slide = if (src != null) Slide(src.first, src.first.indexOfFirst { it.id == p.id }, src.second)

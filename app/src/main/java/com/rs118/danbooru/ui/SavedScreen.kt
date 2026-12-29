@@ -33,7 +33,7 @@ import com.rs118.danbooru.Post
 /** Saved images. Works fully offline. */
 @Composable
 fun SavedScreen(onBack: () -> Unit, onOpen: (List<Post>, Post) -> Unit, onMore: (Post) -> Unit) {
-    val view = rememberViewOptions()
+    val view = rememberViewOptions("saved")
     val entries = view.rememberEntries(Library.posts)
     val grid = rememberLazyStaggeredGridState()
     val toTop = rememberToTop(grid)

@@ -70,7 +70,7 @@ fun FeedPageScreen(
     val toTop = rememberToTop(grid)
     val bars = rememberBars(grid)
     var adding by remember { mutableStateOf(false) }
-    val view = rememberViewOptions()
+    val view = rememberViewOptions(feedViewKey(vm))
     LaunchedEffect(vm.feedVersion) { grid.scrollToItem(0); bars.visible = true }
 
     Box(Modifier.fillMaxSize().background(AppBackground).nestedScroll(bars.connection)) {
@@ -171,3 +171,6 @@ private fun AddTagDialog(onDismiss: () -> Unit, onAdd: (String) -> Unit) {
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }
+
+/** Identifies the sort and filter of one feed page. */
+fun feedViewKey(vm: FeedViewModel) = "feed:${System.identityHashCode(vm)}"
